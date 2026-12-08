@@ -42,16 +42,20 @@ async function applyInitialMigration(prisma) {
   });
 }
 
-async function checkBaselineSchema(prisma) {
+async function checkBaselineSchema(prisma, { walletTable = "Wallet", transactionTable = "Transaction" } = {}) {
   const mismatches = [];
+  const expected = expectedColumns.map(([table, ...column]) => [
+    table === "Wallet" ? walletTable : transactionTable,
+    ...column,
+  ]);
   const columns = await prisma.$queryRaw`
     SELECT table_name, column_name, data_type, udt_name,
       column_default,
       character_maximum_length, datetime_precision, is_nullable
     FROM information_schema.columns
     WHERE table_schema = 'public'
-      AND table_name IN ('Wallet', 'Transaction')
-    ORDER BY CASE table_name WHEN 'Wallet' THEN 0 ELSE 1 END, ordinal_position
+      AND table_name IN (${walletTable}, ${transactionTable})
+    ORDER BY CASE table_name WHEN ${walletTable} THEN 0 ELSE 1 END, ordinal_position
   `;
   const actualColumns = columns.map((column) => [
     column.table_name,
@@ -63,7 +67,7 @@ async function checkBaselineSchema(prisma) {
     column.is_nullable,
     column.column_default,
   ]);
-  if (JSON.stringify(actualColumns) !== JSON.stringify(expectedColumns)) {
+  if (JSON.stringify(actualColumns) !== JSON.stringify(expected)) {
     mismatches.push("columns and types");
   }
 
@@ -87,12 +91,12 @@ async function checkBaselineSchema(prisma) {
       AND kcu.constraint_schema = tc.constraint_schema
       AND kcu.constraint_name = tc.constraint_name
     WHERE tc.constraint_schema = 'public'
-      AND tc.table_name IN ('Wallet', 'Transaction')
+      AND tc.table_name IN (${walletTable}, ${transactionTable})
       AND tc.constraint_type = 'PRIMARY KEY'
     ORDER BY tc.table_name
   `;
   if (JSON.stringify(primaryKeys.map(({ table_name, column_name }) => [table_name, column_name])) !==
-      JSON.stringify([["Transaction", "id"], ["Wallet", "id"]])) {
+      JSON.stringify([[transactionTable, "id"], [walletTable, "id"]])) {
     mismatches.push("primary keys");
   }
 
@@ -113,13 +117,13 @@ async function checkBaselineSchema(prisma) {
       AND rc.constraint_schema = tc.constraint_schema
       AND rc.constraint_name = tc.constraint_name
     WHERE tc.constraint_schema = 'public'
-      AND tc.table_name = 'Transaction'
+      AND tc.table_name = ${transactionTable}
       AND tc.constraint_type = 'FOREIGN KEY'
   `;
   const foreignKey = foreignKeys[0];
   if (foreignKeys.length !== 1 || !foreignKey ||
       foreignKey.column_name !== "wallet_id" ||
-      foreignKey.referenced_table !== "Wallet" ||
+      foreignKey.referenced_table !== walletTable ||
       foreignKey.referenced_column !== "id" ||
       foreignKey.delete_rule !== "CASCADE" ||
       foreignKey.update_rule !== "CASCADE") {
@@ -127,13 +131,13 @@ async function checkBaselineSchema(prisma) {
   }
 
   const indexes = await prisma.$queryRaw`
-    SELECT indexname
+    SELECT indexdef
     FROM pg_indexes
-    WHERE schemaname = 'public' AND tablename = 'Transaction'
+    WHERE schemaname = 'public' AND tablename = ${transactionTable}
   `;
-  const indexNames = new Set(indexes.map(({ indexname }) => indexname));
-  if (!indexNames.has("Transaction_wallet_id_created_at_idx") ||
-      !indexNames.has("Transaction_type_category_idx")) {
+  const indexDefinitions = indexes.map(({ indexdef }) => indexdef);
+  if (!indexDefinitions.some((definition) => /\(\s*"?wallet_id"?\s*,\s*"?created_at"?\s+DESC\s*\)/i.test(definition)) ||
+      !indexDefinitions.some((definition) => /\(\s*"?type"?\s*,\s*"?category"?\s*\)/i.test(definition))) {
     mismatches.push("transaction indexes");
   }
 
@@ -141,10 +145,14 @@ async function checkBaselineSchema(prisma) {
     SELECT c.relrowsecurity AS enabled
     FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'public' AND c.relname = 'Transaction'
+    WHERE n.nspname = 'public' AND c.relname = ${transactionTable}
   `;
 
-  return { mismatches, enableRowSecurity: rowSecurity[0]?.enabled === false };
+  return {
+    mismatches,
+    actualColumns,
+    enableRowSecurity: rowSecurity[0]?.enabled === false,
+  };
 }
 
 async function main() {
@@ -202,16 +210,43 @@ async function main() {
               OR LOWER(table_name) LIKE '%transaction%'
             )
         `;
-        if (legacyTables.length) {
+        const legacyTableNames = new Set(legacyTables.map(({ table_name }) => table_name));
+        if (legacyTableNames.has("cashier_wallets") && legacyTableNames.has("cashier_transactions")) {
+          const legacySchema = await checkBaselineSchema(prisma, {
+            walletTable: "cashier_wallets",
+            transactionTable: "cashier_transactions",
+          });
+          if (legacySchema.mismatches.length) {
+            const columnSummary = legacySchema.actualColumns
+              .map(([table, column, dataType, databaseType]) =>
+                `${table}.${column}: ${dataType}${databaseType !== dataType ? ` (${databaseType})` : ""}`)
+              .join(", ") || "none found";
+            throw new Error(
+              `The existing cashier_wallets/cashier_transactions tables do not match the app schema (${legacySchema.mismatches.join(", ")}). ` +
+              `Found columns/types: ${columnSummary}. ` +
+              "Refusing to rename or baseline them; no database objects or data were changed.",
+            );
+          }
+
+          await prisma.$transaction(async (transaction) => {
+            await transaction.$executeRaw`ALTER TABLE "cashier_wallets" RENAME TO "Wallet"`;
+            await transaction.$executeRaw`ALTER TABLE "cashier_transactions" RENAME TO "Transaction"`;
+            if (legacySchema.enableRowSecurity) {
+              await transaction.$executeRaw`ALTER TABLE "Transaction" ENABLE ROW LEVEL SECURITY`;
+            }
+          });
+          console.log("Adopted the existing cashier tables without changing their data; recording the baseline.");
+          runPrisma(["migrate", "resolve", "--applied", baselineMigration]);
+        } else if (legacyTables.length) {
           throw new Error(
             `The public schema contains possible existing finance tables (${legacyTables.map(({ table_name }) => table_name).join(", ")}), ` +
             "but no matching Personal Casher tables. Refusing to create a parallel schema; no database objects or data were changed.",
           );
+        } else {
+          await applyInitialMigration(prisma);
+          console.log("Created the Personal Casher baseline tables alongside unrelated public tables.");
+          runPrisma(["migrate", "resolve", "--applied", baselineMigration]);
         }
-
-        await applyInitialMigration(prisma);
-        console.log("Created the Personal Casher baseline tables alongside unrelated public tables.");
-        runPrisma(["migrate", "resolve", "--applied", baselineMigration]);
       }
     }
   } finally {
