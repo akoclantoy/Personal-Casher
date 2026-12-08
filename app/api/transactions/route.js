@@ -34,9 +34,12 @@ export async function GET(request) {
     const filtered = ledger.filter((transaction) => matchesQuery(transaction, query));
 
     filtered.sort((left, right) => {
-      const comparison = query.sort === "amount"
-        ? left.amountCents < right.amountCents ? -1 : left.amountCents > right.amountCents ? 1 : 0
-        : left.createdAt.getTime() - right.createdAt.getTime();
+      let comparison;
+      if (query.sort === "amount") {
+        comparison = left.amountCents < right.amountCents ? -1 : left.amountCents > right.amountCents ? 1 : 0;
+      } else {
+        comparison = left.createdAt.getTime() - right.createdAt.getTime();
+      }
       if (comparison !== 0) return query.order === "asc" ? comparison : -comparison;
       return query.order === "asc" ? left.id.localeCompare(right.id) : right.id.localeCompare(left.id);
     });
