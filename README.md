@@ -1,36 +1,93 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Personal Casher
 
-## Getting Started
+Personal Casher is a responsive personal wallet and cash-management app built with Next.js App Router, React, Prisma, Supabase PostgreSQL, Zod, date-fns, and Recharts. Money is stored and calculated in integer cents; the browser never receives database credentials.
 
-First, run the development server:
+## Architecture
+
+- `app/` contains pages and Node.js Route Handlers.
+- `components/` contains the responsive shell, transaction modal, and count-up balance.
+- `lib/prisma.js` exposes one server-only Prisma client for serverless reuse.
+- `lib/validators.js` defines Zod validation for API input.
+- `prisma/schema.prisma` defines the Wallet and Transaction models.
+- `prisma/migrations/` contains the SQL migration, including Transaction RLS.
+- `prisma/seed.js` creates 20 realistic sample transactions.
+
+Transaction creation checks and changes the balance inside one Prisma interactive transaction, and a row-level `FOR UPDATE` lock serializes balance mutations. Deletes recalculate running balances and the wallet balance in the same transaction.
+
+## Local setup
+
+1. Create a Supabase project.
+2. Copy the project URI from **Database > Connect**.
+3. Create `.env` from `.env.example`:
+   - `DATABASE_URL`: Supavisor pooled connection, port `6543`, include `?pgbouncer=true&connection_limit=1`.
+   - `DIRECT_URL`: direct connection, port `5432`.
+4. Install dependencies:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+5. Apply the migration and seed sample data:
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+```bash
+npx prisma migrate dev
+npx prisma db seed
+npm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Open `http://localhost:3000`.
 
-## Learn More
+## Supabase pooler details
 
-To learn more about Next.js, take a look at the following resources:
+Prisma runtime queries use `DATABASE_URL`. Prisma migrations use `DIRECT_URL`. Keep both environment variables server-only. The direct connection may require IPv4-compatible routing in some local networks; Supabase IPv4 or the pooler is the fallback. If Vercel reports `P2024` or connection-limit exhaustion, confirm `pgbouncer=true&connection_limit=1` and `PrismaClient` remains singleton-backed.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## API
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `GET /api/wallet?timezone=Asia/Manila`
+- `GET /api/transactions`
+- `POST /api/transactions`
+- `PATCH /api/transactions/[id]`
+- `DELETE /api/transactions/[id]`
+- `GET /api/transactions/export`
 
-## Deploy on Vercel
+All API routes run under the Node.js runtime and return JSON errors with HTTP status codes. Filtered transactions support `page`, `limit`, `type`, `category`, `from`, `to`, `search`, `sort`, and `order`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Vercel deployment
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Push the repository to GitHub.
+2. Import it into Vercel as a Next.js project.
+3. Add `DATABASE_URL` and `DIRECT_URL` under Project Settings > Environment Variables.
+4. Set the Vercel build command to:
+
+```bash
+prisma migrate deploy && next build
+```
+5. Deploy and open the generated URL.
+6. Confirm the Dashboard can read the wallet and create a test transaction.
+
+If migrations fail on Vercel, verify `DIRECT_URL` uses port `5432`, is not the pooled URL, and is available from Vercel. Never set the Supabase service-role key or direct credentials in `NEXT_PUBLIC_*` variables.
+
+## Scripts
+
+- `npm run dev` starts Next.js locally.
+- `npm run build` creates a production build.
+- `npm run lint` runs ESLint.
+- `npm run db:migrate` creates and applies a development migration.
+- `npm run db:deploy` applies migrations in production.
+- `npm run db:seed` loads sample transactions.
+
+## Key design decisions
+
+- Integer cents prevent floating-point balance drift.
+- Server-side UTC timestamps are formatted in the browser's timezone.
+- Wallet mutations are serialized at the database row and recalculated transactionally.
+- Route validation uses Zod, while UI loading, empty, error, and confirmation states remain visible and accessible.
+- The calculator uses a small safe parser with an explicit operator stack; it never calls `eval`.
+
+## Future upgrades
+
+- Supabase Auth and per-user wallets
+- Multi-currency and multi-wallet support
+- Budgets and category spending alerts
+- Recurring transactions and scheduled transfers
+- PWA offline cache and install prompt
