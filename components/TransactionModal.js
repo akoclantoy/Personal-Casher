@@ -3,9 +3,7 @@
 import { useEffect, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, X } from "lucide-react";
 
-const categories = ["Salary", "Food", "Transport", "Bills", "Shopping", "Savings", "Other"];
-
-export default function TransactionModal({ open, onClose, onSuccess, initialType = "IN", initialAmount = "" }) {
+export default function TransactionModal({ open, onClose, onSuccess, categories = [], currency = "PHP", initialType = "IN", initialAmount = "" }) {
   const [type, setType] = useState(initialType);
   const [amount, setAmount] = useState(initialAmount);
   const [description, setDescription] = useState("");
@@ -76,7 +74,7 @@ export default function TransactionModal({ open, onClose, onSuccess, initialType
           </div>
           <label className="field amount-field">
             <span>Amount</span>
-            <div><b>₱</b><input autoFocus inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0.00" aria-describedby={error ? "amount-error" : undefined} /></div>
+            <div><b>{currency}</b><input autoFocus inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0.00" aria-describedby={error ? "amount-error" : undefined} /></div>
           </label>
           <label className="field">
             <span>Description <small>{description.length}/200</small></span>
@@ -86,7 +84,7 @@ export default function TransactionModal({ open, onClose, onSuccess, initialType
             <span>Category</span>
             <select value={category} onChange={(event) => setCategory(event.target.value)}>
               <option value="">No category</option>
-              {categories.map((item) => <option key={item} value={item}>{item}</option>)}
+              {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </label>
           {error && <p className="form-error" id="amount-error" role="alert">{error}</p>}

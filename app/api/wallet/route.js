@@ -1,6 +1,7 @@
 import { addDays, getDay } from "date-fns";
 import { NextResponse } from "next/server";
 import { handleApiError } from "@/lib/api";
+import { getActiveWallet, getCategoryOptions, getWalletLedger } from "@/lib/cashier-store";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -45,19 +46,11 @@ export async function GET(request) {
       return NextResponse.json({ error: "Invalid timezone." }, { status: 400 });
     }
 
-    const wallet = await prisma.wallet.upsert({
-      where: { id: "primary" },
-      update: {},
-      create: { id: "primary", balanceCents: 0n },
-    });
+    const wallet = await getActiveWallet(prisma);
+    const categories = await getCategoryOptions(prisma, wallet.userId);
+    const transactions = await getWalletLedger(prisma, wallet, categories);
     const now = new Date();
     const { dayStart, weekStart, monthStart } = dateBoundaries(now, timeZone);
-    const summaryStart = weekStart < monthStart ? weekStart : monthStart;
-    const transactions = await prisma.transaction.findMany({
-      where: { walletId: wallet.id, createdAt: { gte: summaryStart } },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      select: { type: true, amountCents: true, createdAt: true },
-    });
 
     const totals = (start) => {
       let totalIn = 0n;
@@ -78,20 +71,21 @@ export async function GET(request) {
       return { date: key, label: new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short" }).format(localDay), inCents: 0, outCents: 0 };
     });
     const chartStart = zonedMidnight(localParts(addDays(today, -6), "UTC"), timeZone);
-    const chartTransactions = await prisma.transaction.findMany({
-      where: { walletId: wallet.id, createdAt: { gte: chartStart } },
-      select: { type: true, amountCents: true, createdAt: true },
-    });
-    for (const transaction of chartTransactions) {
+    for (const transaction of transactions) {
+      if (transaction.createdAt < chartStart) continue;
       const key = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(transaction.createdAt);
       const day = days.find((item) => item.date === key);
       if (day) day[transaction.type === "IN" ? "inCents" : "outCents"] += Number(transaction.amountCents);
     }
 
     return NextResponse.json({
-      balanceCents: wallet.balanceCents.toString(),
+      id: wallet.id,
+      name: wallet.name,
+      currency: wallet.currency,
+      balanceCents: (transactions.at(-1)?.balanceAfterCents ?? wallet.openingBalanceCents).toString(),
       totals: { today: totals(dayStart), week: totals(weekStart), month: totals(monthStart) },
       chart: days,
+      categories,
       serverTime: now.toISOString(),
     });
   } catch (error) {

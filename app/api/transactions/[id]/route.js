@@ -1,26 +1,74 @@
 import { NextResponse } from "next/server";
-import { ApiError, handleApiError, serializeTransaction } from "@/lib/api";
+import { ApiError, handleApiError } from "@/lib/api";
+import {
+  getActiveWallet,
+  getCategoryOptions,
+  getWalletLedger,
+  resolveCategoryId,
+  serializeCashierTransaction,
+} from "@/lib/cashier-store";
 import { prisma } from "@/lib/prisma";
 import { transactionIdSchema, updateTransactionSchema } from "@/lib/validators";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+async function updateTransaction(tx, wallet, id, input, categoryId) {
+  const rows = await tx.$queryRaw`
+    SELECT id::text AS id
+    FROM public.cashier_transactions
+    WHERE id = ${id}::uuid
+      AND user_id IS NOT DISTINCT FROM ${wallet.userId}::uuid
+      AND (wallet_id = ${wallet.id}::uuid OR destination_wallet_id = ${wallet.id}::uuid)
+    FOR UPDATE
+  `;
+  if (!rows.length) throw new ApiError(404, "Transaction not found.");
+
+  if (input.description !== undefined && input.category !== undefined) {
+    await tx.$executeRaw`
+      UPDATE public.cashier_transactions
+      SET description = ${input.description}, category_id = ${categoryId}::uuid
+      WHERE id = ${id}::uuid
+    `;
+  } else if (input.description !== undefined) {
+    await tx.$executeRaw`
+      UPDATE public.cashier_transactions SET description = ${input.description}
+      WHERE id = ${id}::uuid
+    `;
+  } else if (input.category !== undefined) {
+    await tx.$executeRaw`
+      UPDATE public.cashier_transactions SET category_id = ${categoryId}::uuid
+      WHERE id = ${id}::uuid
+    `;
+  }
+}
+
 export async function PATCH(request, { params }) {
   try {
     const { id } = await params;
     transactionIdSchema.parse(id);
     const input = updateTransactionSchema.parse(await request.json());
-    const transaction = await prisma.transaction.update({
-      where: { id, walletId: "primary" },
-      data: {
-        ...(input.description !== undefined ? { description: input.description } : {}),
-        ...(input.category !== undefined ? { category: input.category } : {}),
-      },
+    const wallet = await getActiveWallet(prisma);
+    const categories = await getCategoryOptions(prisma, wallet.userId);
+    const categoryId = input.category !== undefined
+      ? input.category ? await resolveCategoryId(prisma, wallet.userId, input.category) : null
+      : undefined;
+
+    const transaction = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM public.cashier_wallets WHERE id = ${wallet.id}::uuid FOR UPDATE
+      `;
+      await updateTransaction(tx, wallet, id, input, categoryId);
+      const ledger = await getWalletLedger(tx, wallet, categories);
+      return ledger.find((item) => item.id === id);
     });
-    return NextResponse.json({ transaction: serializeTransaction(transaction) });
+
+    if (!transaction) throw new ApiError(404, "Transaction not found.");
+    return NextResponse.json({ transaction: serializeCashierTransaction(transaction) });
   } catch (error) {
-    if (error?.name === "ZodError") return NextResponse.json({ error: error.issues[0]?.message || "Invalid request." }, { status: 400 });
+    if (error?.name === "ZodError") {
+      return NextResponse.json({ error: error.issues[0]?.message || "Invalid request." }, { status: 400 });
+    }
     return handleApiError(error);
   }
 }
@@ -29,28 +77,29 @@ export async function DELETE(_request, { params }) {
   try {
     const { id } = await params;
     transactionIdSchema.parse(id);
-    await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT "id" FROM "Wallet" WHERE "id" = 'primary' FOR UPDATE`;
-      const removed = await tx.transaction.findFirst({ where: { id, walletId: "primary" } });
-      if (!removed) throw new ApiError(404, "Transaction not found.");
+    const wallet = await getActiveWallet(prisma);
 
-      await tx.transaction.delete({ where: { id: removed.id } });
-      const remaining = await tx.transaction.findMany({
-        where: { walletId: "primary" },
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        select: { id: true, type: true, amountCents: true },
-      });
-      let balance = 0n;
-      for (const item of remaining) {
-        balance += item.type === "IN" ? item.amountCents : -item.amountCents;
-        await tx.transaction.update({ where: { id: item.id }, data: { balanceAfterCents: balance } });
-      }
-      await tx.wallet.update({ where: { id: "primary" }, data: { balanceCents: balance } });
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM public.cashier_wallets WHERE id = ${wallet.id}::uuid FOR UPDATE
+      `;
+      const rows = await tx.$queryRaw`
+        SELECT id
+        FROM public.cashier_transactions
+        WHERE id = ${id}::uuid
+          AND user_id IS NOT DISTINCT FROM ${wallet.userId}::uuid
+          AND (wallet_id = ${wallet.id}::uuid OR destination_wallet_id = ${wallet.id}::uuid)
+        FOR UPDATE
+      `;
+      if (!rows.length) throw new ApiError(404, "Transaction not found.");
+      await tx.$executeRaw`DELETE FROM public.cashier_transactions WHERE id = ${id}::uuid`;
     });
 
     return new NextResponse(null, { status: 204 });
   } catch (error) {
-    if (error?.name === "ZodError") return NextResponse.json({ error: error.issues[0]?.message || "Invalid request." }, { status: 400 });
+    if (error?.name === "ZodError") {
+      return NextResponse.json({ error: error.issues[0]?.message || "Invalid request." }, { status: 400 });
+    }
     return handleApiError(error);
   }
 }

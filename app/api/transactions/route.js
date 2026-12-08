@@ -1,42 +1,64 @@
 import { NextResponse } from "next/server";
-import { ApiError, centsFromAmount, handleApiError, serializeTransaction } from "@/lib/api";
+import { ApiError, handleApiError } from "@/lib/api";
+import {
+  getActiveWallet,
+  getCategoryOptions,
+  getStoredTransactionType,
+  getWalletLedger,
+  newTransactionId,
+  resolveCategoryId,
+  serializeCashierTransaction,
+} from "@/lib/cashier-store";
 import { prisma } from "@/lib/prisma";
 import { createTransactionSchema, transactionQuerySchema } from "@/lib/validators";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function matchesQuery(transaction, query) {
+  if (query.type && transaction.type !== query.type) return false;
+  if (query.category && transaction.categoryId !== query.category &&
+      transaction.category?.toLocaleLowerCase() !== query.category.toLocaleLowerCase()) return false;
+  if (query.search && !transaction.description.toLocaleLowerCase().includes(query.search.toLocaleLowerCase())) return false;
+  if (query.from && transaction.createdAt < new Date(query.from)) return false;
+  if (query.to && transaction.createdAt > new Date(query.to)) return false;
+  return true;
+}
+
 export async function GET(request) {
   try {
-    const searchParams = Object.fromEntries(new URL(request.url).searchParams);
-    const query = transactionQuerySchema.parse(searchParams);
-    const where = {
-      walletId: "primary",
-      ...(query.type ? { type: query.type } : {}),
-      ...(query.category ? { category: query.category } : {}),
-      ...(query.search ? { description: { contains: query.search, mode: "insensitive" } } : {}),
-      ...(query.from || query.to ? { createdAt: {
-        ...(query.from ? { gte: new Date(query.from) } : {}),
-        ...(query.to ? { lte: new Date(query.to) } : {}),
-      } } : {}),
-    };
-    const orderBy = query.sort === "amount"
-      ? [{ amountCents: query.order }, { createdAt: "desc" }]
-      : [{ createdAt: query.order }, { id: query.order }];
+    const query = transactionQuerySchema.parse(Object.fromEntries(new URL(request.url).searchParams));
+    const wallet = await getActiveWallet(prisma);
+    const categories = await getCategoryOptions(prisma, wallet.userId);
+    const ledger = await getWalletLedger(prisma, wallet, categories);
+    const filtered = ledger.filter((transaction) => matchesQuery(transaction, query));
 
-    const [transactions, total] = await prisma.$transaction([
-      prisma.transaction.findMany({ where, orderBy, skip: (query.page - 1) * query.limit, take: query.limit }),
-      prisma.transaction.count({ where }),
-    ]);
+    filtered.sort((left, right) => {
+      const comparison = query.sort === "amount"
+        ? left.amountCents < right.amountCents ? -1 : left.amountCents > right.amountCents ? 1 : 0
+        : left.createdAt.getTime() - right.createdAt.getTime();
+      if (comparison !== 0) return query.order === "asc" ? comparison : -comparison;
+      return query.order === "asc" ? left.id.localeCompare(right.id) : right.id.localeCompare(left.id);
+    });
+
+    const total = filtered.length;
+    const transactions = filtered
+      .slice((query.page - 1) * query.limit, query.page * query.limit)
+      .map(serializeCashierTransaction);
 
     return NextResponse.json({
-      transactions: transactions.map(serializeTransaction),
+      transactions,
+      categories,
+      currency: wallet.currency,
       page: query.page,
       limit: query.limit,
       total,
       pages: Math.ceil(total / query.limit),
     });
   } catch (error) {
+    if (error?.name === "ZodError") {
+      return NextResponse.json({ error: error.issues[0]?.message || "Invalid request." }, { status: 400 });
+    }
     return handleApiError(error);
   }
 }
@@ -44,34 +66,48 @@ export async function GET(request) {
 export async function POST(request) {
   try {
     const input = createTransactionSchema.parse(await request.json());
+    const wallet = await getActiveWallet(prisma);
+    const categories = await getCategoryOptions(prisma, wallet.userId);
+    const categoryId = input.category
+      ? await resolveCategoryId(prisma, wallet.userId, input.category)
+      : null;
+    const transactionType = await getStoredTransactionType(prisma, wallet.userId, input.type);
+    const id = newTransactionId();
     const amountCents = BigInt(input.amount);
-    await prisma.wallet.upsert({ where: { id: "primary" }, update: {}, create: { id: "primary" } });
 
     const transaction = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT "id" FROM "Wallet" WHERE "id" = 'primary' FOR UPDATE`;
-      const wallet = await tx.wallet.findUniqueOrThrow({ where: { id: "primary" } });
-      if (input.type === "OUT" && amountCents > wallet.balanceCents) {
+      await tx.$queryRaw`
+        SELECT id FROM public.cashier_wallets WHERE id = ${wallet.id}::uuid FOR UPDATE
+      `;
+      const ledger = await getWalletLedger(tx, wallet, categories);
+      const balance = ledger.at(-1)?.balanceAfterCents ?? wallet.openingBalanceCents;
+      if (input.type === "OUT" && amountCents > balance) {
         throw new ApiError(409, "This withdrawal is higher than your current balance.");
       }
 
-      const balanceAfterCents = wallet.balanceCents + (input.type === "IN" ? amountCents : -amountCents);
-      const created = await tx.transaction.create({
-        data: {
-          walletId: wallet.id,
-          type: input.type,
-          amountCents,
-          balanceAfterCents,
-          description: input.description,
-          category: input.category || null,
-        },
-      });
-      await tx.wallet.update({ where: { id: wallet.id }, data: { balanceCents: balanceAfterCents } });
-      return created;
+      await tx.$executeRaw`
+        INSERT INTO public.cashier_transactions
+          (id, user_id, wallet_id, category_id, transaction_type, amount, description)
+        VALUES (
+          ${id}::uuid,
+          ${wallet.userId}::uuid,
+          ${wallet.id}::uuid,
+          ${categoryId}::uuid,
+          ${transactionType},
+          ${amountCents.toString()}::numeric / 100,
+          ${input.description}
+        )
+      `;
+      const updatedLedger = await getWalletLedger(tx, wallet, categories);
+      return updatedLedger.find((item) => item.id === id);
     });
 
-    return NextResponse.json({ transaction: serializeTransaction(transaction) }, { status: 201 });
+    if (!transaction) throw new ApiError(500, "The transaction was saved but could not be reloaded.");
+    return NextResponse.json({ transaction: serializeCashierTransaction(transaction) }, { status: 201 });
   } catch (error) {
-    if (error?.name === "ZodError") return NextResponse.json({ error: error.issues[0]?.message || "Invalid request." }, { status: 400 });
+    if (error?.name === "ZodError") {
+      return NextResponse.json({ error: error.issues[0]?.message || "Invalid request." }, { status: 400 });
+    }
     return handleApiError(error);
   }
 }

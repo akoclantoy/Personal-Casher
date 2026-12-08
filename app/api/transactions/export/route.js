@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { handleApiError } from "@/lib/api";
+import { getActiveWallet, getCategoryOptions, getWalletLedger } from "@/lib/cashier-store";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -10,21 +11,27 @@ function csvCell(value) {
   return `"${text.replaceAll('"', '""')}"`;
 }
 
+function amountFromCents(cents) {
+  const amount = BigInt(cents);
+  const sign = amount < 0n ? "-" : "";
+  const absolute = amount < 0n ? -amount : amount;
+  return `${sign}${absolute / 100n}.${String(absolute % 100n).padStart(2, "0")}`;
+}
+
 export async function GET() {
   try {
-    const transactions = await prisma.transaction.findMany({
-      where: { walletId: "primary" },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    });
+    const wallet = await getActiveWallet(prisma);
+    const categories = await getCategoryOptions(prisma, wallet.userId);
+    const transactions = await getWalletLedger(prisma, wallet, categories);
     const rows = [
-      ["Date", "Type", "Amount (PHP)", "Description", "Category", "Running balance (PHP)"],
+      ["Date", "Type", `Amount (${wallet.currency})`, "Description", "Category", `Running balance (${wallet.currency})`],
       ...transactions.map((transaction) => [
         transaction.createdAt.toISOString(),
         transaction.type,
-        (Number(transaction.amountCents) / 100).toFixed(2),
+        amountFromCents(transaction.amountCents),
         transaction.description,
         transaction.category || "",
-        (Number(transaction.balanceAfterCents) / 100).toFixed(2),
+        amountFromCents(transaction.balanceAfterCents),
       ]),
     ];
     const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}`;

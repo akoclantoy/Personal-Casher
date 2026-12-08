@@ -8,34 +8,32 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
-enum TransactionType {
-  IN
-  OUT
-}
-
 model Wallet {
-  id           String        @id @default("primary")
-  balanceCents BigInt        @default(0) @map("balance_cents")
-  createdAt    DateTime      @default(now()) @map("created_at")
-  updatedAt    DateTime      @updatedAt @map("updated_at")
-  transactions Transaction[]
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  name            String
+  currency        String        @default("PHP")
+  openingBalance  Decimal       @default(0) @map("opening_balance") @db.Decimal
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  transactions    Transaction[]
 
-  @@map("Wallet")
+  @@map("cashier_wallets")
 }
 
 model Transaction {
-  id                String          @id @default(cuid())
-  walletId          String          @map("wallet_id")
-  wallet            Wallet          @relation(fields: [walletId], references: [id], onDelete: Cascade)
-  type              TransactionType
-  amountCents       BigInt          @map("amount_cents")
-  balanceAfterCents BigInt          @map("balance_after_cents")
-  description       String          @default("") @db.VarChar(200)
-  category          String?         @db.VarChar(40)
-  createdAt         DateTime        @default(now()) @map("created_at")
-  updatedAt         DateTime        @updatedAt @map("updated_at")
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId              String    @map("user_id") @db.Uuid
+  walletId            String    @map("wallet_id") @db.Uuid
+  wallet              Wallet    @relation(fields: [walletId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  destinationWalletId String?   @map("destination_wallet_id") @db.Uuid
+  categoryId          String?   @map("category_id") @db.Uuid
+  transactionType     String    @map("transaction_type")
+  amount              Decimal   @db.Decimal
+  description         String?
+  occurredAt          DateTime  @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  @@index([walletId, createdAt(sort: Desc)])
-  @@index([type, category])
-  @@map("Transaction")
+  @@index([walletId, occurredAt(sort: Desc)])
+  @@index([transactionType, categoryId])
+  @@map("cashier_transactions")
 }

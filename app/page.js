@@ -7,17 +7,17 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import CountUp from "@/components/CountUp";
 import TransactionModal from "@/components/TransactionModal";
 
-function peso(cents) {
-  return new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", maximumFractionDigits: 2 }).format(Number(cents || 0) / 100);
+function peso(cents, currency = "PHP") {
+  return new Intl.NumberFormat("en-PH", { style: "currency", currency, maximumFractionDigits: 2 }).format(Number(cents || 0) / 100);
 }
 
-function TotalsRow({ totals }) {
+function TotalsRow({ totals, currency }) {
   return (
     <div className="total-grid">
       {[["Today", totals.today], ["This week", totals.week], ["This month", totals.month]].map(([label, values]) => (
         <div className="total-item" key={label}>
           <p>{label}</p>
-          <div><span className="in-copy"><b>+</b> {peso(values.inCents)}</span><span className="out-copy"><b>−</b> {peso(values.outCents)}</span></div>
+          <div><span className="in-copy"><b>+</b> {peso(values.inCents, currency)}</span><span className="out-copy"><b>−</b> {peso(values.outCents, currency)}</span></div>
         </div>
       ))}
     </div>
@@ -90,9 +90,9 @@ export default function Dashboard() {
           </section>
 
           <section className="balance-card">
-            <div className="balance-copy"><span>Wallet balance</span><strong><CountUp value={Number(wallet.balanceCents)} /></strong></div>
+            <div className="balance-copy"><span>{wallet.name || "Wallet"} balance</span><strong><CountUp value={Number(wallet.balanceCents)} currency={wallet.currency || "PHP"} /></strong></div>
             <div className="balance-mark"><div className="wallet-orbit"><span /><span /><span /></div></div>
-            <TotalsRow totals={wallet.totals} />
+            <TotalsRow totals={wallet.totals} currency={wallet.currency || "PHP"} />
           </section>
 
           <div className="dashboard-grid">
@@ -103,8 +103,8 @@ export default function Dashboard() {
                   <BarChart data={chartData} barGap={4}>
                     <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
                     <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 12 }} />
-                    <YAxis axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 12 }} tickFormatter={(value) => `₱${value}`} />
-                    <Tooltip cursor={{ fill: "var(--chart-hover)" }} formatter={(value) => peso(value * 100)} />
+                    <YAxis axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 12 }} tickFormatter={(value) => new Intl.NumberFormat("en-PH", { style: "currency", currency: wallet.currency || "PHP", maximumFractionDigits: 0 }).format(value)} />
+                    <Tooltip cursor={{ fill: "var(--chart-hover)" }} formatter={(value) => peso(value * 100, wallet.currency || "PHP")} />
                     <Bar dataKey="inCents" name="In" fill="var(--green)" radius={[5, 5, 1, 1]} maxBarSize={18} />
                     <Bar dataKey="outCents" name="Out" fill="var(--coral)" radius={[5, 5, 1, 1]} maxBarSize={18} />
                   </BarChart>
@@ -118,14 +118,14 @@ export default function Dashboard() {
                 <article className="recent-row" key={item.id}>
                   <span className={`transaction-icon ${item.type.toLowerCase()}`}>{item.type === "IN" ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}</span>
                   <div className="recent-description"><strong>{item.description || (item.type === "IN" ? "Money added" : "Money withdrawn")}</strong><small>{item.category || "Other"} · {new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(new Date(item.createdAt))}</small></div>
-                  <strong className={item.type === "IN" ? "in-copy" : "out-copy"}>{item.type === "IN" ? "+" : "−"}{peso(item.amountCents)}</strong>
+                  <strong className={item.type === "IN" ? "in-copy" : "out-copy"}>{item.type === "IN" ? "+" : "−"}{peso(item.amountCents, wallet.currency || "PHP")}</strong>
                 </article>
               ))}</div> : <div className="empty-state"><p>No transactions yet</p><button type="button" onClick={() => openModal("IN")}>Add your first one</button></div>}
             </section>
           </div>
         </>
       )}
-      <TransactionModal open={modalOpen} onClose={() => setModalOpen(false)} onSuccess={onSuccess} initialType={modalType} initialAmount={modalAmount} />
+      <TransactionModal open={modalOpen} onClose={() => setModalOpen(false)} onSuccess={onSuccess} categories={wallet?.categories || []} currency={wallet?.currency || "PHP"} initialType={modalType} initialAmount={modalAmount} />
     </div>
   );
 }

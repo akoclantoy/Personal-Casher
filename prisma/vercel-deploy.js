@@ -19,6 +19,24 @@ const expectedColumns = [
   ["Transaction", "created_at", "timestamp without time zone", "timestamp", null, 3, "NO", "CURRENT_TIMESTAMP"],
   ["Transaction", "updated_at", "timestamp without time zone", "timestamp", null, 3, "NO", null],
 ];
+const expectedCashierColumns = [
+  ["cashier_wallets", "id", "uuid", "uuid"],
+  ["cashier_wallets", "user_id", "uuid", "uuid"],
+  ["cashier_wallets", "name", "text", "text"],
+  ["cashier_wallets", "currency", "text", "text"],
+  ["cashier_wallets", "opening_balance", "numeric", "numeric"],
+  ["cashier_wallets", "created_at", "timestamp with time zone", "timestamptz"],
+  ["cashier_transactions", "id", "uuid", "uuid"],
+  ["cashier_transactions", "user_id", "uuid", "uuid"],
+  ["cashier_transactions", "wallet_id", "uuid", "uuid"],
+  ["cashier_transactions", "destination_wallet_id", "uuid", "uuid"],
+  ["cashier_transactions", "category_id", "uuid", "uuid"],
+  ["cashier_transactions", "transaction_type", "text", "text"],
+  ["cashier_transactions", "amount", "numeric", "numeric"],
+  ["cashier_transactions", "description", "text", "text"],
+  ["cashier_transactions", "occurred_at", "timestamp with time zone", "timestamptz"],
+  ["cashier_transactions", "created_at", "timestamp with time zone", "timestamptz"],
+];
 
 function runPrisma(args) {
   execFileSync(process.execPath, [require.resolve("prisma/build/index.js"), ...args], { stdio: "inherit" });
@@ -155,6 +173,28 @@ async function checkBaselineSchema(prisma, { walletTable = "Wallet", transaction
   };
 }
 
+async function checkCashierSchema(prisma) {
+  const columns = await prisma.$queryRaw`
+    SELECT table_name, column_name, data_type, udt_name
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name IN ('cashier_wallets', 'cashier_transactions')
+    ORDER BY table_name, ordinal_position
+  `;
+  const actualColumns = columns.map(({ table_name, column_name, data_type, udt_name }) =>
+    [table_name, column_name, data_type, udt_name]);
+  const actualByName = new Map(actualColumns.map(([table, column, dataType, databaseType]) =>
+    [`${table}.${column}`, [dataType, databaseType]]));
+  const mismatches = expectedCashierColumns.flatMap(([table, column, dataType, databaseType]) => {
+    const actual = actualByName.get(`${table}.${column}`);
+    return actual && actual[0] === dataType && actual[1] === databaseType
+      ? []
+      : [`${table}.${column}`];
+  });
+
+  return { mismatches, actualColumns };
+}
+
 async function main() {
   if (!process.env.DIRECT_URL) {
     throw new Error("DIRECT_URL is required to deploy Prisma migrations.");
@@ -212,30 +252,20 @@ async function main() {
         `;
         const legacyTableNames = new Set(legacyTables.map(({ table_name }) => table_name));
         if (legacyTableNames.has("cashier_wallets") && legacyTableNames.has("cashier_transactions")) {
-          const legacySchema = await checkBaselineSchema(prisma, {
-            walletTable: "cashier_wallets",
-            transactionTable: "cashier_transactions",
-          });
+          const legacySchema = await checkCashierSchema(prisma);
           if (legacySchema.mismatches.length) {
             const columnSummary = legacySchema.actualColumns
               .map(([table, column, dataType, databaseType]) =>
                 `${table}.${column}: ${dataType}${databaseType !== dataType ? ` (${databaseType})` : ""}`)
               .join(", ") || "none found";
             throw new Error(
-              `The existing cashier_wallets/cashier_transactions tables do not match the app schema (${legacySchema.mismatches.join(", ")}). ` +
+              `The existing cashier_wallets/cashier_transactions tables are missing or have incompatible required columns (${legacySchema.mismatches.join(", ")}). ` +
               `Found columns/types: ${columnSummary}. ` +
-              "Refusing to rename or baseline them; no database objects or data were changed.",
+              "Refusing to baseline them; no database objects or data were changed.",
             );
           }
 
-          await prisma.$transaction(async (transaction) => {
-            await transaction.$executeRaw`ALTER TABLE "cashier_wallets" RENAME TO "Wallet"`;
-            await transaction.$executeRaw`ALTER TABLE "cashier_transactions" RENAME TO "Transaction"`;
-            if (legacySchema.enableRowSecurity) {
-              await transaction.$executeRaw`ALTER TABLE "Transaction" ENABLE ROW LEVEL SECURITY`;
-            }
-          });
-          console.log("Adopted the existing cashier tables without changing their data; recording the baseline.");
+          console.log("Existing cashier tables match the app schema; recording the baseline without changing their names or data.");
           runPrisma(["migrate", "resolve", "--applied", baselineMigration]);
         } else if (legacyTables.length) {
           throw new Error(
