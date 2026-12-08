@@ -1,0 +1,41 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum TransactionType {
+  IN
+  OUT
+}
+
+model Wallet {
+  id           String        @id @default("primary")
+  balanceCents BigInt        @default(0) @map("balance_cents")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  transactions Transaction[]
+
+  @@map("Wallet")
+}
+
+model Transaction {
+  id                String          @id @default(cuid())
+  walletId          String          @map("wallet_id")
+  wallet            Wallet          @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  type              TransactionType
+  amountCents       BigInt          @map("amount_cents")
+  balanceAfterCents BigInt          @map("balance_after_cents")
+  description       String          @default("") @db.VarChar(200)
+  category          String?         @db.VarChar(40)
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+
+  @@index([walletId, createdAt(sort: Desc)])
+  @@index([type, category])
+  @@map("Transaction")
+}
