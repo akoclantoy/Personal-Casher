@@ -33,8 +33,12 @@ function storedType(values, type) {
 }
 
 async function main() {
-  const configuredId = process.env.PERSONAL_CASHER_WALLET_ID;
-  const wallets = configuredId
+  const configuredId = process.env.PERSONAL_CASHER_WALLET_ID?.trim();
+  if (configuredId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(configuredId)) {
+    throw new Error("PERSONAL_CASHER_WALLET_ID must be a UUID.");
+  }
+
+  let wallets = configuredId
     ? await prisma.$queryRaw`
       SELECT id::text AS id, user_id::text AS "userId"
       FROM public.cashier_wallets WHERE id = ${configuredId}::uuid LIMIT 1
@@ -44,7 +48,19 @@ async function main() {
       FROM public.cashier_wallets ORDER BY created_at ASC, id ASC LIMIT 2
     `;
 
-  if (!wallets.length) throw new Error("No matching cashier wallet exists.");
+  if (configuredId && !wallets.length) {
+    wallets = await prisma.$queryRaw`
+      SELECT id::text AS id, user_id::text AS "userId"
+      FROM public.cashier_wallets ORDER BY created_at ASC, id ASC LIMIT 2
+    `;
+    if (wallets.length === 1) {
+      console.warn("PERSONAL_CASHER_WALLET_ID did not match; using the only available cashier wallet.");
+    } else if (wallets.length > 1) {
+      throw new Error("PERSONAL_CASHER_WALLET_ID does not match an existing wallet. Set it to an existing cashier_wallets.id UUID.");
+    }
+  }
+
+  if (!wallets.length) throw new Error("No wallet exists in public.cashier_wallets.");
   if (!configuredId && wallets.length > 1) {
     throw new Error("Multiple wallets exist. Set PERSONAL_CASHER_WALLET_ID to seed one explicitly.");
   }
