@@ -32,6 +32,7 @@ npm install
 
 ```bash
 npx prisma migrate dev
+npm run db:bootstrap
 npx prisma db seed
 npm run dev
 ```
@@ -59,9 +60,10 @@ All API routes run under the Node.js runtime and return JSON errors with HTTP st
 2. Import it into Vercel as a Next.js project.
 3. Add `DATABASE_URL` and `DIRECT_URL` under Project Settings > Environment Variables.
 4. Leave the Vercel build command at its default. The `vercel-build` script uses `DIRECT_URL` to apply pending Prisma migrations. It safely baselines compatible existing Wallet/Transaction or `cashier_wallets`/`cashier_transactions` tables without renaming them or changing their data. When `public` has unrelated tables but no finance tables, it creates the app tables additively. Incompatible finance tables stop deployment without changing database objects or data.
-5. If `cashier_wallets` contains more than one wallet, add `PERSONAL_CASHER_WALLET_ID` in Vercel with the UUID of the wallet this app should use. If there is exactly one wallet, the app selects it automatically, even if an old configured ID no longer exists. To find the correct ID, run `SELECT id, name FROM public.cashier_wallets;` in the Supabase SQL Editor. For multiple wallets, update the Vercel variable to an ID from that query and redeploy; the app will not guess which wallet to use.
-6. Deploy and open the generated URL.
-7. Confirm the Dashboard can read the wallet and create a test transaction.
+5. The Vercel build creates a zero-balance `Primary Wallet` only when `cashier_wallets` is empty. It leaves existing wallets and transactions unchanged. If `cashier_wallets.user_id` has a foreign key to an existing user table, also set `PERSONAL_CASHER_USER_ID` to that user's UUID; for Supabase Auth, use an existing ID from `auth.users`.
+6. If `cashier_wallets` contains more than one wallet, add `PERSONAL_CASHER_WALLET_ID` in Vercel with the UUID of the wallet this app should use. If there is exactly one wallet, the app selects it automatically, even if an old configured ID no longer exists. To find wallet IDs, run `SELECT id, name FROM public.cashier_wallets;` in the Supabase SQL Editor. For multiple wallets, update the Vercel variable to an ID from that query and redeploy; the app will not guess which wallet to use.
+7. Deploy and open the generated URL.
+8. Confirm the Dashboard can read the wallet and create a test transaction.
 
 If migrations fail on Vercel, verify `DIRECT_URL` uses port `5432`, is not the pooled URL, and is available from Vercel. Runtime API requests use the pooled `DATABASE_URL`; both variables must be configured for each Vercel deployment environment. Never set the Supabase service-role key or direct credentials in `NEXT_PUBLIC_*` variables.
 
@@ -74,6 +76,7 @@ The Prisma install scripts for the locked `6.19.3` versions are approved in `pac
 - `npm run lint` runs ESLint.
 - `npm run db:migrate` creates and applies a development migration.
 - `npm run db:deploy` applies migrations in production.
+- `npm run db:bootstrap` creates a zero-balance Primary Wallet if no wallet exists.
 - `npm run db:seed` loads sample transactions.
 
 ## Key design decisions

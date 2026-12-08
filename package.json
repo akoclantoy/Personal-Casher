@@ -5,12 +5,13 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "vercel-build": "node prisma/vercel-deploy.js && next build",
+    "vercel-build": "node prisma/vercel-deploy.js && node prisma/bootstrap-wallet.js && next build",
     "start": "next start",
     "lint": "eslint",
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
+    "db:bootstrap": "node prisma/bootstrap-wallet.js",
     "db:seed": "prisma db seed"
   },
   "dependencies": {
