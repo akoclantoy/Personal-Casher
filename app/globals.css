@@ -311,19 +311,22 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 @media (max-width: 680px) {
-  .main-content { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .main-content { width: 100%; min-width: 0; margin-left: 0; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
   .topbar { height: 68px; padding-inline: 16px; }
   .topbar > div { display: none; }
   .mobile-brand { display: flex; width: 84px; height: 56px; align-items: center; overflow: hidden; }
   .mobile-brand img { display: block; width: 84px; height: 56px; object-fit: contain; }
   .mobile-theme { display: grid; width: 42px; height: 42px; border-radius: 12px; }
-  .page { padding: 24px 16px 32px; }
-  .dashboard-heading, .page-heading { align-items: center; gap: 12px; margin-bottom: 20px; }
+  .page { width: 100%; margin-inline: auto; padding: 24px clamp(16px, 4vw, 24px) 32px; }
+  .dashboard-heading, .page-heading { align-items: flex-start; gap: 12px; margin-bottom: 20px; }
+  .dashboard-heading { flex-wrap: wrap; }
+  .dashboard-heading > div:first-child { min-width: 0; flex: 1 1 180px; }
   .dashboard-heading h1, .page-heading h1 { font-size: 24px; line-height: 1.15; letter-spacing: -0.7px; }
-  .quick-actions { gap: 8px; }
+  .quick-actions { flex: 0 0 auto; gap: 8px; margin-left: auto; }
   .action-button { width: 44px; height: 44px; padding: 0; border-radius: 12px; justify-content: center; }
   .balance-card { min-height: 226px; padding: 25px 20px 0; border-radius: 17px; }
-  .balance-copy strong { max-width: 100%; font-size: clamp(34px, 9vw, 42px); letter-spacing: -1.8px; }
+  .balance-copy { min-width: 0; }
+  .balance-copy strong { max-width: 100%; font-size: clamp(30px, 8.5vw, 42px); letter-spacing: -1.6px; font-variant-numeric: tabular-nums; }
   .balance-mark { right: -34px; top: 23px; transform: scale(.66); }
   .total-grid { left: 20px; right: 20px; height: 75px; }
   .total-item:not(:first-child) { padding-left: 9px; }
