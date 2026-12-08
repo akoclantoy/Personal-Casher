@@ -57,7 +57,7 @@ All API routes run under the Node.js runtime and return JSON errors with HTTP st
 1. Push the repository to GitHub.
 2. Import it into Vercel as a Next.js project.
 3. Add `DATABASE_URL` and `DIRECT_URL` under Project Settings > Environment Variables.
-4. Leave the Vercel build command at its default. The `vercel-build` script applies pending Prisma migrations with `DIRECT_URL` before building the app.
+4. Leave the Vercel build command at its default. The `vercel-build` script uses `DIRECT_URL` to apply pending Prisma migrations. If the existing `public` schema matches the initial Wallet/Transaction migration, it safely records that migration as a baseline first; mismatched schemas are rejected without changing database objects or data.
 5. Deploy and open the generated URL.
 6. Confirm the Dashboard can read the wallet and create a test transaction.
 
