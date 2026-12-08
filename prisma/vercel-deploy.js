@@ -19,7 +19,7 @@ const expectedColumns = [
 ];
 
 function runPrisma(args) {
-  execFileSync(process.execPath, [require.resolve("prisma"), ...args], { stdio: "inherit" });
+  execFileSync(process.execPath, [require.resolve("prisma/build/index.js"), ...args], { stdio: "inherit" });
 }
 
 async function checkBaselineSchema(prisma) {
