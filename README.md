@@ -6,6 +6,7 @@ Personal Casher is a responsive personal wallet and cash-management app built wi
 
 - `app/` contains pages and Node.js Route Handlers.
 - `components/` contains the responsive shell, transaction modal, and count-up balance.
+- `hooks/useAutoRefresh.js` silently refreshes dashboard and transaction data every 30 seconds, pauses while hidden, and refreshes when the tab becomes visible.
 - `lib/prisma.js` exposes one server-only Prisma client for serverless reuse.
 - `lib/validators.js` defines Zod validation for API input.
 - `prisma/schema.prisma` defines the Wallet and Transaction models.

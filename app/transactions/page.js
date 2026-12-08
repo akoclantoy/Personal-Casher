@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Download, Pencil, Search, Trash2, X } from "lucide-react";
+import useAutoRefresh, { AUTO_REFRESH_INTERVAL_SECONDS } from "@/hooks/useAutoRefresh";
 
 function money(cents, currency) {
   return new Intl.NumberFormat("en-PH", { style: "currency", currency, minimumFractionDigits: 2 }).format(Number(cents) / 100);
@@ -11,6 +12,7 @@ export default function TransactionsPage() {
   const [data, setData] = useState({ transactions: [], categories: [], currency: "PHP", pages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [refreshIssue, setRefreshIssue] = useState(false);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [type, setType] = useState("");
@@ -22,9 +24,12 @@ export default function TransactionsPage() {
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setError("");
+      setRefreshIssue(false);
+    }
     const params = new URLSearchParams({ page, limit: 12, sort, order });
     if (search) params.set("search", search);
     if (type) params.set("type", type);
@@ -36,14 +41,18 @@ export default function TransactionsPage() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
       setData(result);
+      setError("");
+      setRefreshIssue(false);
     } catch (loadError) {
-      setError(loadError.message);
+      if (silent) setRefreshIssue(true);
+      else setError(loadError.message);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [page, search, type, category, from, to, sort, order]);
 
   useEffect(() => { load(); }, [load]);
+  useAutoRefresh(load);
 
   function resetFilters() {
     setSearch(""); setType(""); setCategory(""); setFrom(""); setTo(""); setPage(1);
@@ -67,7 +76,7 @@ export default function TransactionsPage() {
   return (
     <div className="page history-page">
       <section className="page-heading">
-        <div><p className="eyebrow">Wallet activity</p><h1>Transactions</h1></div>
+        <div><p className="eyebrow">Wallet activity</p><h1>Transactions</h1><p className={refreshIssue ? "refresh-note stale" : "refresh-note"} role="status"><span aria-hidden="true" /> {refreshIssue ? "Couldn't refresh · showing latest loaded data" : `Auto-updates every ${AUTO_REFRESH_INTERVAL_SECONDS} seconds`}</p></div>
         <a className="export-button" href="/api/transactions/export"><Download size={17} /> Export CSV</a>
       </section>
 

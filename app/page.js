@@ -6,6 +6,7 @@ import { ArrowDownLeft, ArrowUpRight, Plus } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import CountUp from "@/components/CountUp";
 import TransactionModal from "@/components/TransactionModal";
+import useAutoRefresh, { AUTO_REFRESH_INTERVAL_SECONDS } from "@/hooks/useAutoRefresh";
 
 function peso(cents, currency = "PHP") {
   return new Intl.NumberFormat("en-PH", { style: "currency", currency, maximumFractionDigits: 2 }).format(Number(cents || 0) / 100);
@@ -29,14 +30,18 @@ export default function Dashboard() {
   const [recent, setRecent] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [refreshIssue, setRefreshIssue] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalType, setModalType] = useState("IN");
   const [modalAmount, setModalAmount] = useState("");
   const [toast, setToast] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+      setError("");
+      setRefreshIssue(false);
+    }
     try {
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const [walletResponse, transactionResponse] = await Promise.all([
@@ -49,14 +54,18 @@ export default function Dashboard() {
       if (!transactionResponse.ok) throw new Error(transactionData.error);
       setWallet(walletData);
       setRecent(transactionData.transactions);
+      setError("");
+      setRefreshIssue(false);
     } catch (loadError) {
-      setError(loadError.message);
+      if (silent) setRefreshIssue(true);
+      else setError(loadError.message);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  useAutoRefresh(load);
 
   function openModal(type, amount = "") {
     setModalType(type);
@@ -82,7 +91,7 @@ export default function Dashboard() {
       ) : (
         <>
           <section className="dashboard-heading">
-            <div><p className="eyebrow">Personal overview</p><h1>Your money, in focus.</h1></div>
+            <div><p className="eyebrow">Personal overview</p><h1>Your money, in focus.</h1><p className={refreshIssue ? "refresh-note stale" : "refresh-note"} role="status"><span aria-hidden="true" /> {refreshIssue ? "Couldn't refresh · showing latest loaded data" : `Auto-updates every ${AUTO_REFRESH_INTERVAL_SECONDS} seconds`}</p></div>
             <div className="quick-actions">
               <button className="action-button in" type="button" onClick={() => openModal("IN")} aria-label="Add money" title="Add money"><Plus size={18} /> Add money</button>
               <button className="action-button out" type="button" onClick={() => openModal("OUT")} aria-label="Withdraw money" title="Withdraw money"><ArrowUpRight size={18} /> Withdraw</button>
