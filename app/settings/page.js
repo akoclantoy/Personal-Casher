@@ -1,17 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Moon, RotateCcw, Sun } from "lucide-react";
 
 export default function SettingsPage() {
   const [theme, setTheme] = useState("light");
   const [currency, setCurrency] = useState("PHP");
   const [saved, setSaved] = useState("");
+  const [confirmClearHistory, setConfirmClearHistory] = useState(false);
+  const clearHistoryCancelRef = useRef(null);
 
   useEffect(() => {
     setTheme(document.documentElement.dataset.theme || "light");
     setCurrency(localStorage.getItem("pc-currency") || "PHP");
   }, []);
+  useEffect(() => {
+    if (confirmClearHistory) clearHistoryCancelRef.current?.focus();
+  }, [confirmClearHistory]);
 
   function selectTheme(next) {
     setTheme(next);
@@ -25,8 +30,9 @@ export default function SettingsPage() {
     window.setTimeout(() => setSaved(""), 2400);
   }
 
-  function reset() {
+  function clearHistory() {
     localStorage.removeItem("pc-calculator-history");
+    setConfirmClearHistory(false);
     setSaved("Local calculator history cleared");
     window.setTimeout(() => setSaved(""), 2400);
   }
@@ -38,8 +44,9 @@ export default function SettingsPage() {
       <div className="settings-grid">
         <section className="settings-panel"><div className="settings-heading"><div><h2>Appearance</h2><p>Choose how Personal Casher looks.</p></div></div><div className="theme-options"><button type="button" className={theme === "light" ? "selected" : ""} onClick={() => selectTheme("light")}><Sun size={18} /><span><strong>Light</strong><small>Bright and clear</small></span></button><button type="button" className={theme === "dark" ? "selected" : ""} onClick={() => selectTheme("dark")}><Moon size={18} /><span><strong>Dark</strong><small>Easy on the eyes</small></span></button></div></section>
         <section className="settings-panel"><div className="settings-heading"><div><h2>Currency</h2><p>Display format for wallet values.</p></div></div><label className="field settings-field"><span>Currency</span><select value={currency} onChange={(event) => setCurrency(event.target.value)}><option value="PHP">PHP — Philippine Peso</option><option value="USD">USD — US Dollar</option><option value="EUR">EUR — Euro</option><option value="JPY">JPY — Japanese Yen</option></select></label><button className="save-button" type="button" onClick={save}>Save preferences</button></section>
-        <section className="settings-panel"><div className="settings-heading"><div><h2>Local data</h2><p>Clear browser-only calculator history.</p></div></div><button className="reset-button" type="button" onClick={reset}><RotateCcw size={16} /> Clear calculator history</button></section>
+        <section className="settings-panel"><div className="settings-heading"><div><h2>Local data</h2><p>Clear browser-only calculator history.</p></div></div><button className="reset-button" type="button" onClick={() => setConfirmClearHistory(true)}><RotateCcw size={16} /> Clear calculator history</button></section>
       </div>
+      {confirmClearHistory && <div className="modal-backdrop"><section className="confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="clear-history-title" aria-describedby="clear-history-description" onKeyDown={(event) => event.key === "Escape" && setConfirmClearHistory(false)}><p className="eyebrow">Confirm clear</p><h2 id="clear-history-title">Clear calculator history?</h2><p id="clear-history-description">This permanently removes calculator history stored in this browser. Wallet and transaction data will not be affected.</p><div><button ref={clearHistoryCancelRef} type="button" className="cancel-button" onClick={() => setConfirmClearHistory(false)}>Cancel</button><button type="button" className="delete-button" onClick={clearHistory}>Clear history</button></div></section></div>}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Pencil, Search, Trash2, X } from "lucide-react";
 import useAutoRefresh, { AUTO_REFRESH_INTERVAL_SECONDS } from "@/hooks/useAutoRefresh";
 
@@ -23,6 +23,8 @@ export default function TransactionsPage() {
   const [order, setOrder] = useState("desc");
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
+  const [confirmClearFilters, setConfirmClearFilters] = useState(false);
+  const clearFiltersCancelRef = useRef(null);
 
   const load = useCallback(async ({ silent = false } = {}) => {
     if (!silent) {
@@ -53,6 +55,9 @@ export default function TransactionsPage() {
 
   useEffect(() => { load(); }, [load]);
   useAutoRefresh(load);
+  useEffect(() => {
+    if (confirmClearFilters) clearFiltersCancelRef.current?.focus();
+  }, [confirmClearFilters]);
 
   function resetFilters() {
     setSearch(""); setType(""); setCategory(""); setFrom(""); setTo(""); setPage(1);
@@ -86,7 +91,7 @@ export default function TransactionsPage() {
         <select aria-label="Filter by category" value={category} onChange={(event) => { setCategory(event.target.value); setPage(1); }}><option value="">All categories</option>{data.categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
         <input aria-label="From date" type="date" value={from} onChange={(event) => { setFrom(event.target.value); setPage(1); }} />
         <input aria-label="To date" type="date" value={to} onChange={(event) => { setTo(event.target.value); setPage(1); }} />
-        <button className="clear-button" type="button" onClick={resetFilters}><X size={15} /> Clear</button>
+        <button className="clear-button" type="button" onClick={() => setConfirmClearFilters(true)}><X size={15} /> Clear</button>
       </section>
 
       <section className="table-panel">
@@ -101,6 +106,7 @@ export default function TransactionsPage() {
 
       {editing && <div className="modal-backdrop"><form className="small-modal" onSubmit={saveEdit}><div className="modal-header"><div><p className="eyebrow">Edit transaction</p><h2>Update details</h2></div><button type="button" className="icon-button" onClick={() => setEditing(null)} aria-label="Close"><X size={18} /></button></div><label className="field"><span>Description <small>{String(editing.description).length}/200</small></span><input name="description" defaultValue={editing.description} maxLength={200} /></label><label className="field"><span>Category</span><select name="category" defaultValue={editing.categoryId || ""}><option value="">No category</option>{data.categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><button className="submit-button in" type="submit">Save changes</button></form></div>}
       {deleting && <div className="modal-backdrop"><section className="confirm-modal" role="alertdialog" aria-labelledby="delete-title"><p className="eyebrow">Confirm delete</p><h2 id="delete-title">Delete this transaction?</h2><p>This will recalculate the wallet balance and running balances.</p><div><button type="button" className="cancel-button" onClick={() => setDeleting(null)}>Cancel</button><button type="button" className="delete-button" onClick={confirmDelete}>Delete</button></div></section></div>}
+      {confirmClearFilters && <div className="modal-backdrop"><section className="confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="clear-filters-title" aria-describedby="clear-filters-description" onKeyDown={(event) => event.key === "Escape" && setConfirmClearFilters(false)}><p className="eyebrow">Confirm clear</p><h2 id="clear-filters-title">Clear all filters?</h2><p id="clear-filters-description">This resets search, type, category, and date filters. Your transaction records will not be deleted.</p><div><button ref={clearFiltersCancelRef} type="button" className="cancel-button" onClick={() => setConfirmClearFilters(false)}>Keep filters</button><button type="button" className="clear-confirm-button" onClick={() => { resetFilters(); setConfirmClearFilters(false); }}>Clear filters</button></div></section></div>}
     </div>
   );
 }
