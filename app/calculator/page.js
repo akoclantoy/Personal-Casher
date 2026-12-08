@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Backspace, Delete, History, RotateCcw } from "lucide-react";
+import { Delete, History, RotateCcw } from "lucide-react";
 import TransactionModal from "@/components/TransactionModal";
 
 const keys = ["C", "±", "%", "÷", "7", "8", "9", "×", "4", "5", "6", "−", "1", "2", "3", "+", "0", ".", "back", "="];
@@ -133,7 +133,7 @@ export default function CalculatorPage() {
         <section className="calculator-panel" ref={rootRef}>
           <div className="calculator-screen"><div>{expression || "Ready"}</div><strong>{display}</strong></div>
           {error && <p className="calc-error" role="alert">{error}</p>}
-          <div className="calculator-keys">{keys.map((key) => <button key={key} type="button" className={`${["÷", "×", "−", "+", "="].includes(key) ? "operator" : ""} ${key === "=" ? "equals" : ""}`} onClick={() => handleKey(key)} aria-label={key === "back" ? "Backspace" : key}>{key === "back" ? <Backspace size={19} /> : key === "C" ? <Delete size={19} /> : key}</button>)}</div>
+          <div className="calculator-keys">{keys.map((key) => <button key={key} type="button" className={`${["÷", "×", "−", "+", "="].includes(key) ? "operator" : ""} ${key === "=" ? "equals" : ""}`} onClick={() => handleKey(key)} aria-label={key === "back" ? "Backspace" : key}>{key === "back" ? <Delete size={19} /> : key === "C" ? <Delete size={19} /> : key}</button>)}</div>
           <button className="use-result-button" type="button" onClick={useResult}>Use result for money in/out</button>
         </section>
         <aside className="history-panel"><div className="panel-heading"><div><p className="eyebrow">Recent</p><h2>Calculation history</h2></div><History size={18} /></div>{history.length ? <div className="calc-history">{history.map((item) => <button type="button" key={item.id} onClick={() => { setExpression(item.result); setDisplay(item.result); }}><span>{item.expression} =</span><strong>{item.result}</strong></button>)}</div> : <div className="empty-history"><RotateCcw size={22} /><p>No calculations yet</p></div>}</aside>
