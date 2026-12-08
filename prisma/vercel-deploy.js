@@ -206,11 +206,15 @@ async function main() {
       SELECT to_regclass('public."_prisma_migrations"') IS NOT NULL AS exists
     `;
     const migrationHistory = hasMigrationTable
-      ? await prisma.$queryRaw`SELECT migration_name FROM public."_prisma_migrations"`
+      ? await prisma.$queryRaw`
+        SELECT migration_name
+        FROM public."_prisma_migrations"
+        WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL
+      `
       : [];
     const baselineIsRecorded = migrationHistory.some(({ migration_name }) => migration_name === baselineMigration);
 
-    if (!baselineIsRecorded && migrationHistory.length === 0) {
+    if (!baselineIsRecorded) {
       const [applicationObjects] = await prisma.$queryRaw`
         SELECT
           to_regclass('public."Wallet"') IS NOT NULL AS wallet_table,

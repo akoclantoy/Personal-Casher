@@ -2,59 +2,98 @@ const { PrismaClient } = require("@prisma/client");
 
 const prisma = new PrismaClient();
 const entries = [
-  ["IN", 450000, "Monthly salary", "Salary"],
-  ["OUT", 12500, "Market groceries", "Food"],
-  ["OUT", 3200, "Train and jeepney", "Transport"],
-  ["OUT", 8900, "Electric bill", "Bills"],
-  ["IN", 25000, "Freelance project", "Other"],
-  ["OUT", 4600, "Lunch with the team", "Food"],
-  ["OUT", 1800, "Coffee", "Food"],
-  ["OUT", 7400, "Household supplies", "Shopping"],
-  ["OUT", 2600, "Ride share", "Transport"],
-  ["IN", 12000, "Cashback reward", "Other"],
-  ["OUT", 22000, "Weekend dinner", "Food"],
-  ["OUT", 5500, "Mobile plan", "Bills"],
-  ["OUT", 9800, "Running shoes", "Shopping"],
-  ["IN", 5000, "Shared utilities", "Other"],
-  ["OUT", 3500, "Bus pass", "Transport"],
-  ["OUT", 15000, "Savings transfer", "Savings"],
-  ["OUT", 6800, "Weekly groceries", "Food"],
-  ["OUT", 4200, "Internet bill", "Bills"],
-  ["IN", 18000, "Weekend tutoring", "Other"],
-  ["OUT", 2600, "Coffee beans", "Food"],
+  ["IN", 450000, "Monthly salary"],
+  ["OUT", 12500, "Market groceries"],
+  ["OUT", 3200, "Train and jeepney"],
+  ["OUT", 8900, "Electric bill"],
+  ["IN", 25000, "Freelance project"],
+  ["OUT", 4600, "Lunch with the team"],
+  ["OUT", 1800, "Coffee"],
+  ["OUT", 7400, "Household supplies"],
+  ["OUT", 2600, "Ride share"],
+  ["IN", 12000, "Cashback reward"],
+  ["OUT", 22000, "Weekend dinner"],
+  ["OUT", 5500, "Mobile plan"],
+  ["OUT", 9800, "Running shoes"],
+  ["IN", 5000, "Shared utilities"],
+  ["OUT", 3500, "Bus pass"],
+  ["OUT", 15000, "Savings transfer"],
+  ["OUT", 6800, "Weekly groceries"],
+  ["OUT", 4200, "Internet bill"],
+  ["IN", 18000, "Weekend tutoring"],
+  ["OUT", 2600, "Coffee beans"],
 ];
 
+function storedType(values, type) {
+  const aliases = type === "IN"
+    ? ["in", "income", "deposit", "credit", "money_in"]
+    : ["out", "expense", "withdrawal", "debit", "money_out"];
+  return values.find(({ value }) => aliases.includes(String(value).trim().toLowerCase().replace(/[\s-]+/g, "_")))?.value
+    || (type === "IN" ? "income" : "expense");
+}
+
 async function main() {
-  const wallet = await prisma.wallet.upsert({
-    where: { id: "primary" },
-    update: { balanceCents: 0n },
-    create: { id: "primary", balanceCents: 0n },
-  });
+  const configuredId = process.env.PERSONAL_CASHER_WALLET_ID;
+  const wallets = configuredId
+    ? await prisma.$queryRaw`
+      SELECT id::text AS id, user_id::text AS "userId"
+      FROM public.cashier_wallets WHERE id = ${configuredId}::uuid LIMIT 1
+    `
+    : await prisma.$queryRaw`
+      SELECT id::text AS id, user_id::text AS "userId"
+      FROM public.cashier_wallets ORDER BY created_at ASC, id ASC LIMIT 2
+    `;
 
-  await prisma.transaction.deleteMany({ where: { walletId: wallet.id } });
-  let balance = 0n;
-  const now = new Date();
-
-  for (const [index, [type, amount, description, category]] of entries.entries()) {
-    const amountCents = BigInt(amount);
-    balance += type === "IN" ? amountCents : -amountCents;
-    const createdAt = new Date(now.getTime() - (entries.length - index) * 31 * 60 * 60 * 1000);
-
-    await prisma.transaction.create({
-      data: {
-        walletId: wallet.id,
-        type,
-        amountCents,
-        balanceAfterCents: balance,
-        description,
-        category,
-        createdAt,
-      },
-    });
+  if (!wallets.length) throw new Error("No matching cashier wallet exists.");
+  if (!configuredId && wallets.length > 1) {
+    throw new Error("Multiple wallets exist. Set PERSONAL_CASHER_WALLET_ID to seed one explicitly.");
   }
 
-  await prisma.wallet.update({ where: { id: wallet.id }, data: { balanceCents: balance } });
-  console.log(`Seeded ${entries.length} transactions. Balance: ${balance} cents.`);
+  const wallet = wallets[0];
+  const [existingSeed, storedTypes] = await Promise.all([
+    prisma.$queryRaw`
+      SELECT id FROM public.cashier_transactions
+      WHERE user_id IS NOT DISTINCT FROM ${wallet.userId}::uuid
+        AND wallet_id = ${wallet.id}::uuid
+        AND description LIKE 'Personal Casher demo: %'
+      LIMIT 1
+    `,
+    prisma.$queryRaw`
+      SELECT DISTINCT transaction_type AS value
+      FROM public.cashier_transactions
+      WHERE user_id IS NOT DISTINCT FROM ${wallet.userId}::uuid
+        AND transaction_type IS NOT NULL
+    `,
+  ]);
+  if (existingSeed.length) {
+    console.log("Demo transactions already exist; no data was changed.");
+    return;
+  }
+
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT id FROM public.cashier_wallets WHERE id = ${wallet.id}::uuid FOR UPDATE
+    `;
+    for (const [index, [type, amountCents, description]] of entries.entries()) {
+      const occurredAt = new Date(now.getTime() - (entries.length - index) * 31 * 60 * 60 * 1000);
+      const transactionType = storedType(storedTypes, type);
+      await tx.$executeRaw`
+        INSERT INTO public.cashier_transactions
+          (user_id, wallet_id, transaction_type, amount, description, occurred_at)
+        VALUES (
+          ${wallet.userId}::uuid,
+          ${wallet.id}::uuid,
+          ${transactionType},
+          ${amountCents}::numeric / 100,
+          ${`Personal Casher demo: ${description}`},
+          ${occurredAt}
+        )
+      `;
+    }
+  });
+
+  console.log(`Seeded ${entries.length} demo transactions for wallet ${wallet.id}.`);
 }
 
 main()
