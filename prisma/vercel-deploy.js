@@ -1,4 +1,6 @@
 const { execFileSync } = require("node:child_process");
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
 const { PrismaClient } = require("@prisma/client");
 
 const baselineMigration = "20261209000000_init";
@@ -20,6 +22,24 @@ const expectedColumns = [
 
 function runPrisma(args) {
   execFileSync(process.execPath, [require.resolve("prisma/build/index.js"), ...args], { stdio: "inherit" });
+}
+
+async function applyInitialMigration(prisma) {
+  const migrationPath = path.join(__dirname, "migrations", baselineMigration, "migration.sql");
+  const statements = readFileSync(migrationPath, "utf8")
+    .split(";")
+    .map((statement) => statement.trim())
+    .filter(Boolean);
+
+  if (!statements.length) {
+    throw new Error(`The initial migration is empty: ${migrationPath}`);
+  }
+
+  await prisma.$transaction(async (transaction) => {
+    for (const statement of statements) {
+      await transaction.$executeRawUnsafe(statement);
+    }
+  });
 }
 
 async function checkBaselineSchema(prisma) {
@@ -143,6 +163,12 @@ async function main() {
     const baselineIsRecorded = migrationHistory.some(({ migration_name }) => migration_name === baselineMigration);
 
     if (!baselineIsRecorded && migrationHistory.length === 0) {
+      const [applicationObjects] = await prisma.$queryRaw`
+        SELECT
+          to_regclass('public."Wallet"') IS NOT NULL AS wallet_table,
+          to_regclass('public."Transaction"') IS NOT NULL AS transaction_table,
+          to_regtype('public."TransactionType"') IS NOT NULL AS transaction_type
+      `;
       const [{ count: existingTables }] = await prisma.$queryRaw`
         SELECT COUNT(*)::int AS count
         FROM information_schema.tables
@@ -151,7 +177,7 @@ async function main() {
           AND table_name <> '_prisma_migrations'
       `;
 
-      if (existingTables > 0) {
+      if (applicationObjects.wallet_table || applicationObjects.transaction_table || applicationObjects.transaction_type) {
         const { mismatches, enableRowSecurity } = await checkBaselineSchema(prisma);
         if (mismatches.length) {
           throw new Error(
@@ -164,6 +190,27 @@ async function main() {
           await prisma.$executeRaw`ALTER TABLE "Transaction" ENABLE ROW LEVEL SECURITY`;
         }
         console.log("Existing Personal Casher tables match the initial migration; recording the baseline.");
+        runPrisma(["migrate", "resolve", "--applied", baselineMigration]);
+      } else if (existingTables > 0) {
+        const legacyTables = await prisma.$queryRaw`
+          SELECT table_name
+          FROM information_schema.tables
+          WHERE table_schema = 'public'
+            AND table_type = 'BASE TABLE'
+            AND (
+              LOWER(table_name) LIKE '%wallet%'
+              OR LOWER(table_name) LIKE '%transaction%'
+            )
+        `;
+        if (legacyTables.length) {
+          throw new Error(
+            `The public schema contains possible existing finance tables (${legacyTables.map(({ table_name }) => table_name).join(", ")}), ` +
+            "but no matching Personal Casher tables. Refusing to create a parallel schema; no database objects or data were changed.",
+          );
+        }
+
+        await applyInitialMigration(prisma);
+        console.log("Created the Personal Casher baseline tables alongside unrelated public tables.");
         runPrisma(["migrate", "resolve", "--applied", baselineMigration]);
       }
     }

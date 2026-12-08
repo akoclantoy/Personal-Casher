@@ -57,11 +57,13 @@ All API routes run under the Node.js runtime and return JSON errors with HTTP st
 1. Push the repository to GitHub.
 2. Import it into Vercel as a Next.js project.
 3. Add `DATABASE_URL` and `DIRECT_URL` under Project Settings > Environment Variables.
-4. Leave the Vercel build command at its default. The `vercel-build` script uses `DIRECT_URL` to apply pending Prisma migrations. If the existing `public` schema matches the initial Wallet/Transaction migration, it safely records that migration as a baseline first; mismatched schemas are rejected without changing database objects or data.
+4. Leave the Vercel build command at its default. The `vercel-build` script uses `DIRECT_URL` to apply pending Prisma migrations. If the existing `public` schema matches the initial Wallet/Transaction migration, it safely records that migration as a baseline first. When `public` has unrelated tables but no existing finance tables, it creates the app tables additively. If existing wallet/transaction tables do not match, deployment stops without changing database objects or data.
 5. Deploy and open the generated URL.
 6. Confirm the Dashboard can read the wallet and create a test transaction.
 
 If migrations fail on Vercel, verify `DIRECT_URL` uses port `5432`, is not the pooled URL, and is available from Vercel. Runtime API requests use the pooled `DATABASE_URL`; both variables must be configured for each Vercel deployment environment. Never set the Supabase service-role key or direct credentials in `NEXT_PUBLIC_*` variables.
+
+The Prisma install scripts for the locked `6.19.3` versions are approved in `package.json` so npm can install Prisma engines and generate the client. If Vercel still reports an unknown `cache-dir` npm config, remove that unsupported setting from the Vercel project environment; npm's supported setting is `cache`.
 
 ## Scripts
 
