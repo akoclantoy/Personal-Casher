@@ -82,10 +82,10 @@ export default function Dashboard() {
       ) : (
         <>
           <section className="dashboard-heading">
-            <div><p className="eyebrow">Available balance</p><h1>Good morning</h1></div>
+            <div><p className="eyebrow">Personal overview</p><h1>Your money, in focus.</h1></div>
             <div className="quick-actions">
-              <button className="action-button in" type="button" onClick={() => openModal("IN")}><Plus size={18} /> Add money</button>
-              <button className="action-button out" type="button" onClick={() => openModal("OUT")}><ArrowUpRight size={18} /> Withdraw</button>
+              <button className="action-button in" type="button" onClick={() => openModal("IN")} aria-label="Add money" title="Add money"><Plus size={18} /> Add money</button>
+              <button className="action-button out" type="button" onClick={() => openModal("OUT")} aria-label="Withdraw money" title="Withdraw money"><ArrowUpRight size={18} /> Withdraw</button>
             </div>
           </section>
 

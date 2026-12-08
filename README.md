@@ -57,15 +57,11 @@ All API routes run under the Node.js runtime and return JSON errors with HTTP st
 1. Push the repository to GitHub.
 2. Import it into Vercel as a Next.js project.
 3. Add `DATABASE_URL` and `DIRECT_URL` under Project Settings > Environment Variables.
-4. Set the Vercel build command to:
-
-```bash
-prisma migrate deploy && next build
-```
+4. Leave the Vercel build command at its default. The `vercel-build` script applies pending Prisma migrations with `DIRECT_URL` before building the app.
 5. Deploy and open the generated URL.
 6. Confirm the Dashboard can read the wallet and create a test transaction.
 
-If migrations fail on Vercel, verify `DIRECT_URL` uses port `5432`, is not the pooled URL, and is available from Vercel. Never set the Supabase service-role key or direct credentials in `NEXT_PUBLIC_*` variables.
+If migrations fail on Vercel, verify `DIRECT_URL` uses port `5432`, is not the pooled URL, and is available from Vercel. Runtime API requests use the pooled `DATABASE_URL`; both variables must be configured for each Vercel deployment environment. Never set the Supabase service-role key or direct credentials in `NEXT_PUBLIC_*` variables.
 
 ## Scripts
 
