@@ -3,10 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Pencil, Search, Trash2, X } from "lucide-react";
 import useAutoRefresh, { AUTO_REFRESH_INTERVAL_TEXT } from "@/hooks/useAutoRefresh";
-
-function money(cents, currency) {
-  return new Intl.NumberFormat("en-PH", { style: "currency", currency, minimumFractionDigits: 2 }).format(Number(cents) / 100);
-}
+import { useCurrencyPreference } from "@/hooks/useCurrencyPreference";
+import { formatPhpCents } from "@/lib/currency";
 
 export default function TransactionsPage() {
   const [data, setData] = useState({ transactions: [], categories: [], currency: "PHP", pages: 1, total: 0 });
@@ -25,6 +23,7 @@ export default function TransactionsPage() {
   const [deleting, setDeleting] = useState(null);
   const [confirmClearFilters, setConfirmClearFilters] = useState(false);
   const clearFiltersCancelRef = useRef(null);
+  const currency = useCurrencyPreference();
 
   const load = useCallback(async ({ silent = false } = {}) => {
     if (!silent) {
@@ -82,15 +81,15 @@ export default function TransactionsPage() {
     <div className="page history-page">
       <section className="page-heading">
         <div><p className="eyebrow">Wallet activity</p><h1>Transactions</h1><p className={refreshIssue ? "refresh-note stale" : "refresh-note"} role="status"><span aria-hidden="true" /> {refreshIssue ? "Couldn't refresh · showing latest loaded data" : `Auto-updates ${AUTO_REFRESH_INTERVAL_TEXT}`}</p></div>
-        <a className="export-button" href="/api/transactions/export"><Download size={17} /> Export CSV</a>
+        <a className="export-button" href={`/api/transactions/export?currency=${currency}`}><Download size={17} /> <span>Export CSV</span></a>
       </section>
 
       <section className="filter-bar" aria-label="Transaction filters">
         <label className="search-field"><Search size={16} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search descriptions" /></label>
         <select aria-label="Filter by type" value={type} onChange={(event) => { setType(event.target.value); setPage(1); }}><option value="">All types</option><option value="IN">Money in</option><option value="OUT">Money out</option></select>
         <select aria-label="Filter by category" value={category} onChange={(event) => { setCategory(event.target.value); setPage(1); }}><option value="">All categories</option>{data.categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-        <input aria-label="From date" type="date" value={from} onChange={(event) => { setFrom(event.target.value); setPage(1); }} />
-        <input aria-label="To date" type="date" value={to} onChange={(event) => { setTo(event.target.value); setPage(1); }} />
+        <label className="date-filter"><span>From</span><input aria-label="From date" type="date" value={from} onChange={(event) => { setFrom(event.target.value); setPage(1); }} /></label>
+        <label className="date-filter"><span>To</span><input aria-label="To date" type="date" value={to} onChange={(event) => { setTo(event.target.value); setPage(1); }} /></label>
         <button className="clear-button" type="button" onClick={() => setConfirmClearFilters(true)}><X size={15} /> Clear</button>
       </section>
 
@@ -98,13 +97,13 @@ export default function TransactionsPage() {
         <div className="table-toolbar"><p>{data.total} transaction{data.total === 1 ? "" : "s"}</p><div><button type="button" className={sort === "date" ? "active" : ""} onClick={() => setSort("date")}>Date</button><button type="button" className={sort === "amount" ? "active" : ""} onClick={() => setSort("amount")}>Amount</button><button type="button" className="order-button" onClick={() => setOrder(order === "desc" ? "asc" : "desc")}>{order === "desc" ? "Newest" : "Oldest"}</button></div></div>
         {loading ? <div className="table-skeleton" aria-label="Loading transactions"><div /><div /><div /><div /></div> : error ? <div className="inline-error" role="alert">{error}<button type="button" onClick={load}>Retry</button></div> : !data.transactions.length ? <div className="empty-table"><h2>No matching transactions</h2><p>Try changing the filters or add a new one.</p></div> : (
           <div className="table-scroll"><table><thead><tr><th>Date & time</th><th>Type</th><th>Description</th><th>Category</th><th>Amount</th><th>Running balance</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>{data.transactions.map((item) => (
-            <tr key={item.id}><td><strong>{new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(new Date(item.createdAt))}</strong><small>{new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(new Date(item.createdAt))}</small></td><td><span className={`type-pill ${item.type.toLowerCase()}`}>{item.type === "IN" ? "In" : "Out"}</span></td><td>{item.description || "—"}</td><td>{item.category || "—"}</td><td className={item.type === "IN" ? "in-copy" : "out-copy"}><strong>{item.type === "IN" ? "+" : "−"}{money(item.amountCents, data.currency)}</strong></td><td>{money(item.balanceAfterCents, data.currency)}</td><td><div className="row-actions"><button type="button" onClick={() => setEditing(item)} aria-label="Edit transaction"><Pencil size={15} /></button><button type="button" onClick={() => setDeleting(item)} aria-label="Delete transaction"><Trash2 size={15} /></button></div></td></tr>
+            <tr key={item.id}><td><strong>{new Intl.DateTimeFormat("en-US", { month: "2-digit", day: "2-digit", year: "2-digit" }).format(new Date(item.createdAt))}</strong><small>{new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(new Date(item.createdAt))}</small></td><td><span className={`type-pill ${item.type.toLowerCase()}`}>{item.type === "IN" ? "In" : "Out"}</span></td><td>{item.description || "—"}</td><td>{item.category || "—"}</td><td className={item.type === "IN" ? "in-copy" : "out-copy"}><strong>{item.type === "IN" ? "+" : "−"}{formatPhpCents(item.amountCents, currency)}</strong></td><td>{formatPhpCents(item.balanceAfterCents, currency)}</td><td><div className="row-actions"><button type="button" onClick={() => setEditing(item)} aria-label="Edit transaction"><Pencil size={15} /></button><button type="button" onClick={() => setDeleting(item)} aria-label="Delete transaction"><Trash2 size={15} /></button></div></td></tr>
           ))}</tbody></table></div>
         )}
         {data.pages > 1 && <div className="pagination"><button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page} of {data.pages}</span><button type="button" disabled={page === data.pages} onClick={() => setPage(page + 1)}>Next</button></div>}
       </section>
 
-      {editing && <div className="modal-backdrop"><form className="small-modal" onSubmit={saveEdit}><div className="modal-header"><div><p className="eyebrow">Edit transaction</p><h2>Update details</h2></div><button type="button" className="icon-button" onClick={() => setEditing(null)} aria-label="Close"><X size={18} /></button></div><label className="field"><span>Description <small>{String(editing.description).length}/200</small></span><input name="description" defaultValue={editing.description} maxLength={200} /></label><label className="field"><span>Category</span><select name="category" defaultValue={editing.categoryId || ""}><option value="">No category</option>{data.categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><button className="submit-button in" type="submit">Save changes</button></form></div>}
+      {editing && <div className="modal-backdrop"><form className="small-modal" onSubmit={saveEdit}><div className="modal-header"><div><p className="eyebrow">Edit transaction</p><h2>Update details</h2></div><button type="button" className="icon-button" onClick={() => setEditing(null)} aria-label="Close"><X size={18} /></button></div><label className="field"><span>Description <small>{String(editing.description).length}/200</small></span><input name="description" defaultValue={editing.description} maxLength={200} /></label><label className="field"><span>Category</span><select name="category" defaultValue={editing.category || ""}><option value="">No category</option>{data.categories.map((item) => <option key={item.id} value={item.name}>{item.name}</option>)}</select></label><button className="submit-button in" type="submit">Save changes</button></form></div>}
       {deleting && <div className="modal-backdrop"><section className="confirm-modal" role="alertdialog" aria-labelledby="delete-title"><p className="eyebrow">Confirm delete</p><h2 id="delete-title">Delete this transaction?</h2><p>This will recalculate the wallet balance and running balances.</p><div><button type="button" className="cancel-button" onClick={() => setDeleting(null)}>Cancel</button><button type="button" className="delete-button" onClick={confirmDelete}>Delete</button></div></section></div>}
       {confirmClearFilters && <div className="modal-backdrop"><section className="confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="clear-filters-title" aria-describedby="clear-filters-description" onKeyDown={(event) => event.key === "Escape" && setConfirmClearFilters(false)}><p className="eyebrow">Confirm clear</p><h2 id="clear-filters-title">Clear all filters?</h2><p id="clear-filters-description">This resets search, type, category, and date filters. Your transaction records will not be deleted.</p><div><button ref={clearFiltersCancelRef} type="button" className="cancel-button" onClick={() => setConfirmClearFilters(false)}>Keep filters</button><button type="button" className="clear-confirm-button" onClick={() => { resetFilters(); setConfirmClearFilters(false); }}>Clear filters</button></div></section></div>}
     </div>

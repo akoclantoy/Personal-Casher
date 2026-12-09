@@ -7,7 +7,7 @@ import {
   getStoredTransactionType,
   getWalletLedger,
   newTransactionId,
-  resolveCategoryId,
+  resolveCategoryName,
   serializeCashierTransaction,
 } from "@/lib/cashier-store";
 import { prisma } from "@/lib/prisma";
@@ -78,8 +78,8 @@ export async function POST(request) {
     const input = createTransactionSchema.parse(await request.json());
     const wallet = await getActiveWallet(prisma);
     const categories = await getCategoryOptions(prisma, wallet.userId);
-    const categoryId = input.category
-      ? await resolveCategoryId(prisma, wallet.userId, input.category)
+    const categoryName = input.category
+      ? await resolveCategoryName(prisma, wallet.userId, input.category)
       : null;
     const transactionType = await getStoredTransactionType(prisma, wallet.userId, input.type);
     const id = newTransactionId();
@@ -97,12 +97,12 @@ export async function POST(request) {
 
       await tx.$executeRaw`
         INSERT INTO public.cashier_transactions
-          (id, user_id, wallet_id, category_id, transaction_type, amount, description)
+        (id, user_id, wallet_id, category, transaction_type, amount, description)
         VALUES (
           ${id}::uuid,
           ${wallet.userId}::uuid,
           ${wallet.id}::uuid,
-          ${categoryId}::uuid,
+        ${categoryName},
           ${transactionType},
           ${amountCents.toString()}::numeric / 100,
           ${input.description}

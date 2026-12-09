@@ -43,6 +43,8 @@ Open `http://localhost:3000`.
 
 Anyone can register a username and password. Every account opens the same shared wallet and can view, add, edit, or delete its transactions; accounts are not isolated. Passwords are stored as salted scrypt hashes. Keep the initial account credentials, database URLs, and any optional session secret in server-only environment variables; never expose them with a `NEXT_PUBLIC_` prefix.
 
+The display currency preference converts stored PHP amounts using the configured rates (USD 64.08 PHP, EUR 69.69 PHP, JPY 0.40 PHP per unit). Transaction amounts entered while another currency is selected are converted back to PHP before they are saved. The transaction category choices are Foods, Appliances, Utang, Tung, Abuloy, Hatag, Profit, Expenses, and Other.
+
 ## Supabase pooler details
 
 Prisma runtime queries use `DATABASE_URL`. Prisma migrations use `DIRECT_URL`. Keep both environment variables server-only. The direct connection may require IPv4-compatible routing in some local networks; Supabase IPv4 or the pooler is the fallback. If Vercel reports `P2024` or connection-limit exhaustion, confirm `pgbouncer=true&connection_limit=1` and `PrismaClient` remains singleton-backed.

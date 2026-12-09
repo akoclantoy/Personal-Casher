@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowUpRight, Download, ShieldCheck, Sparkles } from "lucide-react";
 import LoginForm from "@/components/LoginForm";
 
 export const metadata = {
@@ -45,6 +45,16 @@ export default function LoginPage() {
             <Image src="/Personal_Casher_Logo.svg" alt="Personal Casher" width={240} height={160} unoptimized />
           </div>
           <LoginForm />
+          <a
+            className="install-app-link"
+            href="https://web2apkpro.com/download/5FB6C51/Personal-Casher"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Download size={18} aria-hidden="true" />
+            <span><strong>Install the Android app</strong><small>Continue to the app download</small></span>
+            <ArrowUpRight size={17} aria-hidden="true" />
+          </a>
           <div className="login-panel-footer">
             <ShieldCheck className="login-lock" size={16} aria-hidden="true" />
             <span>Your sign-in is private · Wallet data is shared</span>

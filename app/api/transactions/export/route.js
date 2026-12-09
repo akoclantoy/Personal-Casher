@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { handleApiError } from "@/lib/api";
 import { requireAuthenticatedRequest } from "@/lib/session";
 import { getActiveWallet, getCategoryOptions, getWalletLedger } from "@/lib/cashier-store";
+import { convertPhpCents, currencyOptions } from "@/lib/currency";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -12,11 +13,9 @@ function csvCell(value) {
   return `"${text.replaceAll('"', '""')}"`;
 }
 
-function amountFromCents(cents) {
-  const amount = BigInt(cents);
-  const sign = amount < 0n ? "-" : "";
-  const absolute = amount < 0n ? -amount : amount;
-  return `${sign}${absolute / 100n}.${String(absolute % 100n).padStart(2, "0")}`;
+function amountFromCents(cents, currency) {
+  const fractionDigits = currency === "JPY" ? 0 : 2;
+  return (convertPhpCents(cents, currency) / 100).toFixed(fractionDigits);
 }
 
 export async function GET(request) {
@@ -24,18 +23,23 @@ export async function GET(request) {
   if (unauthorized) return unauthorized;
 
   try {
+    const requestedCurrency = new URL(request.url).searchParams.get("currency") || "PHP";
+    if (!currencyOptions.some(({ code }) => code === requestedCurrency)) {
+      return NextResponse.json({ error: "Select a supported currency." }, { status: 400 });
+    }
+    const currency = requestedCurrency;
     const wallet = await getActiveWallet(prisma);
     const categories = await getCategoryOptions(prisma, wallet.userId);
     const transactions = await getWalletLedger(prisma, wallet, categories);
     const rows = [
-      ["Date", "Type", `Amount (${wallet.currency})`, "Description", "Category", `Running balance (${wallet.currency})`],
+      ["Date", "Type", `Amount (${currency})`, "Description", "Category", `Running balance (${currency})`],
       ...transactions.map((transaction) => [
         transaction.createdAt.toISOString(),
         transaction.type,
-        amountFromCents(transaction.amountCents),
+        amountFromCents(transaction.amountCents, currency),
         transaction.description,
         transaction.category || "",
-        amountFromCents(transaction.balanceAfterCents),
+        amountFromCents(transaction.balanceAfterCents, currency),
       ]),
     ];
     const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}`;

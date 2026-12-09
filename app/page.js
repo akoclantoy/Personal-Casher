@@ -2,15 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowDownLeft, ArrowUpRight, Plus } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Eye, EyeOff, Plus } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import CountUp from "@/components/CountUp";
 import TransactionModal from "@/components/TransactionModal";
 import useAutoRefresh, { AUTO_REFRESH_INTERVAL_TEXT } from "@/hooks/useAutoRefresh";
-
-function peso(cents, currency = "PHP") {
-  return new Intl.NumberFormat("en-PH", { style: "currency", currency, maximumFractionDigits: 2 }).format(Number(cents || 0) / 100);
-}
+import { useCurrencyPreference } from "@/hooks/useCurrencyPreference";
+import { convertPhpCents, formatCurrencyAmount, formatPhpCents } from "@/lib/currency";
 
 function TotalsRow({ totals, currency }) {
   return (
@@ -18,7 +16,7 @@ function TotalsRow({ totals, currency }) {
       {[["Today", totals.today], ["This week", totals.week], ["This month", totals.month]].map(([label, values]) => (
         <div className="total-item" key={label}>
           <p>{label}</p>
-          <div><span className="in-copy"><b>+</b> {peso(values.inCents, currency)}</span><span className="out-copy"><b>−</b> {peso(values.outCents, currency)}</span></div>
+          <div><span className="in-copy"><b>+</b> {formatPhpCents(values.inCents, currency)}</span><span className="out-copy"><b>−</b> {formatPhpCents(values.outCents, currency)}</span></div>
         </div>
       ))}
     </div>
@@ -35,6 +33,12 @@ export default function Dashboard() {
   const [modalType, setModalType] = useState("IN");
   const [modalAmount, setModalAmount] = useState("");
   const [toast, setToast] = useState("");
+  const [balanceHidden, setBalanceHidden] = useState(false);
+  const currency = useCurrencyPreference();
+
+  useEffect(() => {
+    setBalanceHidden(localStorage.getItem("pc-balance-hidden") === "true");
+  }, []);
 
   const load = useCallback(async ({ silent = false } = {}) => {
     if (!silent) {
@@ -79,7 +83,16 @@ export default function Dashboard() {
     window.setTimeout(() => setToast(""), 3200);
   }
 
-  const chartData = (wallet?.chart || []).map((day) => ({ ...day, inCents: Number(day.inCents) / 100, outCents: Number(day.outCents) / 100 }));
+  const chartData = (wallet?.chart || []).map((day) => ({
+    ...day,
+    inCents: convertPhpCents(day.inCents, currency) / 100,
+    outCents: convertPhpCents(day.outCents, currency) / 100,
+  }));
+  function toggleBalanceVisibility() {
+    const nextHidden = !balanceHidden;
+    localStorage.setItem("pc-balance-hidden", String(nextHidden));
+    setBalanceHidden(nextHidden);
+  }
 
   return (
     <div className="page dashboard-page">
@@ -99,9 +112,20 @@ export default function Dashboard() {
           </section>
 
           <section className="balance-card">
-            <div className="balance-copy"><span>{wallet.name || "Wallet"} balance</span><strong><CountUp value={Number(wallet.balanceCents)} currency={wallet.currency || "PHP"} /></strong></div>
+            <div className="balance-copy">
+              <div className="balance-title">
+                <span>{wallet.name || "Wallet"} balance</span>
+                <button className="balance-visibility" type="button" onClick={toggleBalanceVisibility} aria-label={balanceHidden ? "Show wallet balance" : "Hide wallet balance"} aria-pressed={balanceHidden}>
+                  {balanceHidden ? <Eye size={18} /> : <EyeOff size={18} />}
+                </button>
+              </div>
+              <strong className={`balance-value${balanceHidden ? " is-hidden" : ""}`} aria-label={balanceHidden ? "Wallet balance hidden" : undefined}>
+                <span className="balance-value-visible" aria-hidden={balanceHidden}><CountUp value={convertPhpCents(wallet.balanceCents, currency)} currency={currency} /></span>
+                <span className="balance-value-hidden" aria-hidden={!balanceHidden}>••••••</span>
+              </strong>
+            </div>
             <div className="balance-mark"><div className="wallet-orbit"><span /><span /><span /></div></div>
-            <TotalsRow totals={wallet.totals} currency={wallet.currency || "PHP"} />
+            <TotalsRow totals={wallet.totals} currency={currency} />
           </section>
 
           <div className="dashboard-grid">
@@ -112,8 +136,8 @@ export default function Dashboard() {
                   <BarChart data={chartData} barGap={4}>
                     <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
                     <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 12 }} />
-                    <YAxis axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 12 }} tickFormatter={(value) => new Intl.NumberFormat("en-PH", { style: "currency", currency: wallet.currency || "PHP", maximumFractionDigits: 0 }).format(value)} />
-                    <Tooltip cursor={{ fill: "var(--chart-hover)" }} formatter={(value) => peso(value * 100, wallet.currency || "PHP")} />
+                    <YAxis axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 12 }} tickFormatter={(value) => formatCurrencyAmount(value, currency)} />
+                    <Tooltip cursor={{ fill: "var(--chart-hover)" }} formatter={(value) => formatCurrencyAmount(value, currency)} />
                     <Bar dataKey="inCents" name="In" fill="var(--green)" radius={[5, 5, 1, 1]} maxBarSize={18} />
                     <Bar dataKey="outCents" name="Out" fill="var(--coral)" radius={[5, 5, 1, 1]} maxBarSize={18} />
                   </BarChart>
@@ -127,14 +151,14 @@ export default function Dashboard() {
                 <article className="recent-row" key={item.id}>
                   <span className={`transaction-icon ${item.type.toLowerCase()}`}>{item.type === "IN" ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}</span>
                   <div className="recent-description"><strong>{item.description || (item.type === "IN" ? "Money added" : "Money withdrawn")}</strong><small>{item.category || "Other"} · {new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(new Date(item.createdAt))}</small></div>
-                  <strong className={item.type === "IN" ? "in-copy" : "out-copy"}>{item.type === "IN" ? "+" : "−"}{peso(item.amountCents, wallet.currency || "PHP")}</strong>
+                  <strong className={item.type === "IN" ? "in-copy" : "out-copy"}>{item.type === "IN" ? "+" : "−"}{formatPhpCents(item.amountCents, currency)}</strong>
                 </article>
               ))}</div> : <div className="empty-state"><p>No transactions yet</p><button type="button" onClick={() => openModal("IN")}>Add your first one</button></div>}
             </section>
           </div>
         </>
       )}
-      <TransactionModal open={modalOpen} onClose={() => setModalOpen(false)} onSuccess={onSuccess} categories={wallet?.categories || []} currency={wallet?.currency || "PHP"} initialType={modalType} initialAmount={modalAmount} />
+      <TransactionModal open={modalOpen} onClose={() => setModalOpen(false)} onSuccess={onSuccess} categories={wallet?.categories || []} initialType={modalType} initialAmount={modalAmount} />
     </div>
   );
 }

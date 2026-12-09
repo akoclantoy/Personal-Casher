@@ -22,5 +22,6 @@ export default function CountUp({ value = 0, currency = "PHP", duration = 700 })
     return () => cancelAnimationFrame(frame);
   }, [value]);
 
-  return <>{new Intl.NumberFormat(undefined, { style: "currency", currency, minimumFractionDigits: 2 }).format(display / 100)}</>;
+  const fractionDigits = currency === "JPY" ? 0 : 2;
+  return <>{new Intl.NumberFormat(undefined, { style: "currency", currency, minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }).format(display / 100)}</>;
 }

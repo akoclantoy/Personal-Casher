@@ -2,14 +2,21 @@
 
 import { useEffect, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, X } from "lucide-react";
+import { useCurrencyPreference } from "@/hooks/useCurrencyPreference";
+import { builtInCategories } from "@/lib/categories";
+import { convertAmountToPhp } from "@/lib/currency";
 
-export default function TransactionModal({ open, onClose, onSuccess, categories = [], currency = "PHP", initialType = "IN", initialAmount = "" }) {
+export default function TransactionModal({ open, onClose, onSuccess, categories, initialType = "IN", initialAmount = "" }) {
   const [type, setType] = useState(initialType);
   const [amount, setAmount] = useState(initialAmount);
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const currency = useCurrencyPreference();
+  const categoryOptions = categories?.length
+    ? categories
+    : builtInCategories.map((name) => ({ id: name, name }));
 
   useEffect(() => {
     if (open) {
@@ -41,7 +48,7 @@ export default function TransactionModal({ open, onClose, onSuccess, categories 
       const response = await fetch("/api/transactions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type, amount, description, category: category || null }),
+        body: JSON.stringify({ type, amount: convertAmountToPhp(amount, currency).toFixed(2), description, category: category || null }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not save this transaction.");
@@ -84,7 +91,7 @@ export default function TransactionModal({ open, onClose, onSuccess, categories 
             <span>Category</span>
             <select value={category} onChange={(event) => setCategory(event.target.value)}>
               <option value="">No category</option>
-              {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              {categoryOptions.map((item) => <option key={item.id} value={item.name}>{item.name}</option>)}
             </select>
           </label>
           {error && <p className="form-error" id="amount-error" role="alert">{error}</p>}

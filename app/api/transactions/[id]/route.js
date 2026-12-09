@@ -5,7 +5,7 @@ import {
   getActiveWallet,
   getCategoryOptions,
   getWalletLedger,
-  resolveCategoryId,
+  resolveCategoryName,
   serializeCashierTransaction,
 } from "@/lib/cashier-store";
 import { prisma } from "@/lib/prisma";
@@ -14,7 +14,7 @@ import { transactionIdSchema, updateTransactionSchema } from "@/lib/validators";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-async function updateTransaction(tx, wallet, id, input, categoryId) {
+async function updateTransaction(tx, wallet, id, input, categoryName) {
   const rows = await tx.$queryRaw`
     SELECT id::text AS id
     FROM public.cashier_transactions
@@ -28,7 +28,7 @@ async function updateTransaction(tx, wallet, id, input, categoryId) {
   if (input.description !== undefined && input.category !== undefined) {
     await tx.$executeRaw`
       UPDATE public.cashier_transactions
-      SET description = ${input.description}, category_id = ${categoryId}::uuid
+      SET description = ${input.description}, category = ${categoryName}, category_id = NULL
       WHERE id = ${id}::uuid
     `;
   } else if (input.description !== undefined) {
@@ -38,7 +38,7 @@ async function updateTransaction(tx, wallet, id, input, categoryId) {
     `;
   } else if (input.category !== undefined) {
     await tx.$executeRaw`
-      UPDATE public.cashier_transactions SET category_id = ${categoryId}::uuid
+      UPDATE public.cashier_transactions SET category = ${categoryName}, category_id = NULL
       WHERE id = ${id}::uuid
     `;
   }
@@ -54,15 +54,15 @@ export async function PATCH(request, { params }) {
     const input = updateTransactionSchema.parse(await request.json());
     const wallet = await getActiveWallet(prisma);
     const categories = await getCategoryOptions(prisma, wallet.userId);
-    const categoryId = input.category !== undefined
-      ? input.category ? await resolveCategoryId(prisma, wallet.userId, input.category) : null
+    const categoryName = input.category !== undefined
+      ? input.category ? await resolveCategoryName(prisma, wallet.userId, input.category) : null
       : undefined;
 
     const transaction = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`
         SELECT id FROM public.cashier_wallets WHERE id = ${wallet.id}::uuid FOR UPDATE
       `;
-      await updateTransaction(tx, wallet, id, input, categoryId);
+      await updateTransaction(tx, wallet, id, input, categoryName);
       const ledger = await getWalletLedger(tx, wallet, categories);
       return ledger.find((item) => item.id === id);
     });
