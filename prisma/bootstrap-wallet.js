@@ -86,7 +86,7 @@ async function main() {
           if (users.length === 1 && users[0].id) userId = users[0].id;
           else {
             throw new Error(
-              `cashier_wallets.user_id references ${schema_name}.${table_name}; set PERSONAL_CASHER_USER_ID to an existing user UUID before initializing the wallet.`,
+              `cashier_wallets.user_id references ${schema_name}.${table_name}.${id_column}. Create or select the intended user, set PERSONAL_CASHER_USER_ID to that user's UUID in Vercel, and redeploy.`,
             );
           }
         } else {
@@ -95,7 +95,9 @@ async function main() {
             userId,
           );
           if (!userRows[0]?.exists) {
-            throw new Error("PERSONAL_CASHER_USER_ID does not match an existing user record.");
+            throw new Error(
+              `PERSONAL_CASHER_USER_ID does not match an existing user at ${schema_name}.${table_name}.${id_column}.`,
+            );
           }
         }
       }
@@ -111,7 +113,7 @@ async function main() {
             error?.meta?.code === "23503" &&
             String(error.meta.message).includes("cashier_wallets_user_id_fkey")) {
           throw new Error(
-            "The default wallet needs an existing user UUID. Set PERSONAL_CASHER_USER_ID to the referenced user's ID in Vercel and redeploy.",
+            "The default wallet needs an existing auth user. Set PERSONAL_CASHER_USER_ID to the referenced user's UUID in Vercel and redeploy.",
           );
         }
         throw error;
