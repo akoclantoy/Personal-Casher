@@ -1,5 +1,6 @@
 import { addDays, getDay } from "date-fns";
 import { NextResponse } from "next/server";
+import { requireAuthenticatedRequest } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { getActiveWallet, getCategoryOptions, getWalletLedger } from "@/lib/cashier-store";
 import { prisma } from "@/lib/prisma";
@@ -38,6 +39,9 @@ function dateBoundaries(now, timeZone) {
 }
 
 export async function GET(request) {
+  const unauthorized = requireAuthenticatedRequest(request);
+  if (unauthorized) return unauthorized;
+
   try {
     const timeZone = new URL(request.url).searchParams.get("timezone") || "UTC";
     try {

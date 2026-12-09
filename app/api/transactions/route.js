@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAuthenticatedRequest } from "@/lib/auth";
 import { ApiError, handleApiError } from "@/lib/api";
 import {
   getActiveWallet,
@@ -26,6 +27,9 @@ function matchesQuery(transaction, query) {
 }
 
 export async function GET(request) {
+  const unauthorized = requireAuthenticatedRequest(request);
+  if (unauthorized) return unauthorized;
+
   try {
     const query = transactionQuerySchema.parse(Object.fromEntries(new URL(request.url).searchParams));
     const wallet = await getActiveWallet(prisma);
@@ -67,6 +71,9 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
+  const unauthorized = requireAuthenticatedRequest(request);
+  if (unauthorized) return unauthorized;
+
   try {
     const input = createTransactionSchema.parse(await request.json());
     const wallet = await getActiveWallet(prisma);

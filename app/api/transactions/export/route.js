@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { handleApiError } from "@/lib/api";
+import { requireAuthenticatedRequest } from "@/lib/auth";
 import { getActiveWallet, getCategoryOptions, getWalletLedger } from "@/lib/cashier-store";
 import { prisma } from "@/lib/prisma";
 
@@ -18,7 +19,10 @@ function amountFromCents(cents) {
   return `${sign}${absolute / 100n}.${String(absolute % 100n).padStart(2, "0")}`;
 }
 
-export async function GET() {
+export async function GET(request) {
+  const unauthorized = requireAuthenticatedRequest(request);
+  if (unauthorized) return unauthorized;
+
   try {
     const wallet = await getActiveWallet(prisma);
     const categories = await getCategoryOptions(prisma, wallet.userId);

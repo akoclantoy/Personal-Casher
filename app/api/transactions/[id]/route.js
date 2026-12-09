@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ApiError, handleApiError } from "@/lib/api";
+import { requireAuthenticatedRequest } from "@/lib/auth";
 import {
   getActiveWallet,
   getCategoryOptions,
@@ -44,6 +45,9 @@ async function updateTransaction(tx, wallet, id, input, categoryId) {
 }
 
 export async function PATCH(request, { params }) {
+  const unauthorized = requireAuthenticatedRequest(request);
+  if (unauthorized) return unauthorized;
+
   try {
     const { id } = await params;
     transactionIdSchema.parse(id);
@@ -73,7 +77,10 @@ export async function PATCH(request, { params }) {
   }
 }
 
-export async function DELETE(_request, { params }) {
+export async function DELETE(request, { params }) {
+  const unauthorized = requireAuthenticatedRequest(request);
+  if (unauthorized) return unauthorized;
+
   try {
     const { id } = await params;
     transactionIdSchema.parse(id);

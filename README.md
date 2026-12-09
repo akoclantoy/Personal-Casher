@@ -23,6 +23,7 @@ Transaction creation checks and changes the balance inside one Prisma interactiv
 3. Create `.env` from `.env.example`:
    - `DATABASE_URL`: Supavisor pooled connection, port `6543`, include `?pgbouncer=true&connection_limit=1`.
    - `DIRECT_URL`: direct connection, port `5432`.
+   - Set `PERSONAL_CASHER_USERNAME` and `PERSONAL_CASHER_PASSWORD` for the one permitted account. Set `PERSONAL_CASHER_SESSION_SECRET` to at least 32 random characters; generate one with `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"`.
 4. Install dependencies:
 
 ```bash
@@ -40,12 +41,15 @@ npm run dev
 
 Open `http://localhost:3000`.
 
+The app has a sign-in screen and no public registration flow. Keep the account password and session secret in server-only environment variables; never expose them with a `NEXT_PUBLIC_` prefix.
+
 ## Supabase pooler details
 
 Prisma runtime queries use `DATABASE_URL`. Prisma migrations use `DIRECT_URL`. Keep both environment variables server-only. The direct connection may require IPv4-compatible routing in some local networks; Supabase IPv4 or the pooler is the fallback. If Vercel reports `P2024` or connection-limit exhaustion, confirm `pgbouncer=true&connection_limit=1` and `PrismaClient` remains singleton-backed.
 
 ## API
 
+- `POST /api/auth/login` starts a seven-day signed, HTTP-only session for the configured single account; `POST /api/auth/logout` clears it.
 - `GET /api/wallet?timezone=Asia/Manila`
 - `GET /api/transactions`
 - `POST /api/transactions`
@@ -53,18 +57,19 @@ Prisma runtime queries use `DATABASE_URL`. Prisma migrations use `DIRECT_URL`. K
 - `DELETE /api/transactions/[id]`
 - `GET /api/transactions/export`
 
-All API routes run under the Node.js runtime and return JSON errors with HTTP status codes. Filtered transactions support `page`, `limit`, `type`, `category`, `from`, `to`, `search`, `sort`, and `order`.
+All wallet and transaction API routes require a valid session and return JSON errors with HTTP status codes. Filtered transactions support `page`, `limit`, `type`, `category`, `from`, `to`, `search`, `sort`, and `order`.
 
 ## Vercel deployment
 
 1. Push the repository to GitHub.
 2. Import it into Vercel as a Next.js project.
 3. Add `DATABASE_URL` and `DIRECT_URL` under Project Settings > Environment Variables.
-4. Leave the Vercel build command at its default. The `vercel-build` script uses `DIRECT_URL` to apply pending Prisma migrations. It safely baselines compatible existing Wallet/Transaction or `cashier_wallets`/`cashier_transactions` tables without renaming them or changing their data. When `public` has unrelated tables but no finance tables, it creates the app tables additively. Incompatible finance tables stop deployment without changing database objects or data.
-5. The Vercel build creates a zero-balance `Primary Wallet` only when `cashier_wallets` is empty. It leaves existing wallets and transactions unchanged. If `cashier_wallets.user_id` references `auth.users` and exactly one Auth user exists, that user is selected automatically. Otherwise, create or select the intended user, run `SELECT id, email FROM auth.users ORDER BY created_at;` in the Supabase SQL Editor, and set `PERSONAL_CASHER_USER_ID` in Vercel to that user's `id` before redeploying.
-6. If `cashier_wallets` contains more than one wallet, add `PERSONAL_CASHER_WALLET_ID` in Vercel with the UUID of the wallet this app should use. If there is exactly one wallet, the app selects it automatically, even if an old configured ID no longer exists. To find wallet IDs, run `SELECT id, name FROM public.cashier_wallets;` in the Supabase SQL Editor. For multiple wallets, update the Vercel variable to an ID from that query and redeploy; the app will not guess which wallet to use.
-7. Deploy and open the generated URL.
-8. Confirm the Dashboard can read the wallet and create a test transaction.
+4. Add `PERSONAL_CASHER_USERNAME`, `PERSONAL_CASHER_PASSWORD`, and `PERSONAL_CASHER_SESSION_SECRET` as server-only variables for each deployment environment. Use the single account's configured username/password and a unique random session secret of at least 32 characters. Do not prefix these with `NEXT_PUBLIC_`.
+5. Leave the Vercel build command at its default. The `vercel-build` script uses `DIRECT_URL` to apply pending Prisma migrations. It safely baselines compatible existing Wallet/Transaction or `cashier_wallets`/`cashier_transactions` tables without renaming them or changing their data. When `public` has unrelated tables but no finance tables, it creates the app tables additively. Incompatible finance tables stop deployment without changing database objects or data.
+6. The Vercel build creates a zero-balance `Primary Wallet` only when `cashier_wallets` is empty. It leaves existing wallets and transactions unchanged. If `cashier_wallets.user_id` references `auth.users` and exactly one Auth user exists, that user is selected automatically. Otherwise, create or select the intended user, run `SELECT id, email FROM auth.users ORDER BY created_at;` in the Supabase SQL Editor, and set `PERSONAL_CASHER_USER_ID` in Vercel to that user's `id` before redeploying.
+7. If `cashier_wallets` contains more than one wallet, add `PERSONAL_CASHER_WALLET_ID` in Vercel with the UUID of the wallet this app should use. If there is exactly one wallet, the app selects it automatically, even if an old configured ID no longer exists. To find wallet IDs, run `SELECT id, name FROM public.cashier_wallets;` in the Supabase SQL Editor. For multiple wallets, update the Vercel variable to an ID from that query and redeploy; the app will not guess which wallet to use.
+8. Deploy and open the generated URL.
+9. Confirm the sign-in form opens, then verify the Dashboard can read the wallet and create a test transaction.
 
 If migrations fail on Vercel, verify `DIRECT_URL` uses port `5432`, is not the pooled URL, and is available from Vercel. Runtime API requests use the pooled `DATABASE_URL`; both variables must be configured for each Vercel deployment environment. Never set the Supabase service-role key or direct credentials in `NEXT_PUBLIC_*` variables.
 
