@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Pencil, Search, Trash2, X } from "lucide-react";
-import useAutoRefresh, { AUTO_REFRESH_INTERVAL_SECONDS } from "@/hooks/useAutoRefresh";
+import useAutoRefresh, { AUTO_REFRESH_INTERVAL_TEXT } from "@/hooks/useAutoRefresh";
 
 function money(cents, currency) {
   return new Intl.NumberFormat("en-PH", { style: "currency", currency, minimumFractionDigits: 2 }).format(Number(cents) / 100);
@@ -81,7 +81,7 @@ export default function TransactionsPage() {
   return (
     <div className="page history-page">
       <section className="page-heading">
-        <div><p className="eyebrow">Wallet activity</p><h1>Transactions</h1><p className={refreshIssue ? "refresh-note stale" : "refresh-note"} role="status"><span aria-hidden="true" /> {refreshIssue ? "Couldn't refresh · showing latest loaded data" : `Auto-updates every ${AUTO_REFRESH_INTERVAL_SECONDS} seconds`}</p></div>
+        <div><p className="eyebrow">Wallet activity</p><h1>Transactions</h1><p className={refreshIssue ? "refresh-note stale" : "refresh-note"} role="status"><span aria-hidden="true" /> {refreshIssue ? "Couldn't refresh · showing latest loaded data" : `Auto-updates ${AUTO_REFRESH_INTERVAL_TEXT}`}</p></div>
         <a className="export-button" href="/api/transactions/export"><Download size={17} /> Export CSV</a>
       </section>
 

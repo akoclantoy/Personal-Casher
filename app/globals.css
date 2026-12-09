@@ -56,7 +56,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
 button { cursor: pointer; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid rgba(22, 132, 91, 0.28); outline-offset: 2px; }
 
-.app-shell { min-height: 100vh; }
+.app-shell { position: relative; isolation: isolate; min-height: 100vh; }
+.app-shell::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: url("/finance-background.svg") center / cover no-repeat; opacity: .68; }
+:root[data-theme="dark"] .app-shell::before { opacity: .23; filter: saturate(.55) brightness(.65); }
 .sidebar { position: fixed; inset: 0 auto 0 0; width: 236px; padding: 28px 18px 20px; background: var(--sidebar); color: var(--sidebar-text); display: flex; flex-direction: column; z-index: 30; }
 .brand { height: 44px; display: flex; align-items: center; gap: 11px; padding: 0 10px; color: inherit; text-decoration: none; font-weight: 760; letter-spacing: -0.2px; }
 .brand-mark { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; background: #dff3e8; color: #126646; }
@@ -68,7 +70,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .main-content { min-height: 100vh; margin-left: 236px; }
 .topbar { height: 82px; display: flex; align-items: center; justify-content: space-between; padding: 0 42px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--background) 92%, transparent); backdrop-filter: blur(12px); }
 .eyebrow { margin: 0 0 5px; color: var(--muted); font-size: 11px; line-height: 1; text-transform: uppercase; letter-spacing: 1.2px; font-weight: 800; }
-.live-clock { margin: 0; font-size: 13px; color: var(--foreground); font-weight: 700; }
+.live-clock { margin: 0; color: var(--foreground); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.clock-compact { display: none; }
 .icon-button { width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--foreground); display: grid; place-items: center; }
 .mobile-theme { display: none; }
 .bottom-nav { display: none; }
@@ -325,7 +328,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (max-width: 680px) {
   .main-content { width: 100%; min-width: 0; margin-left: 0; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
   .topbar { height: 68px; padding-inline: 16px; }
-  .topbar > div { display: none; }
+  .topbar { gap: 8px; }
+  .topbar > div { display: block; min-width: 0; flex: 1; text-align: center; }
+  .topbar > div .eyebrow, .clock-full { display: none; }
+  .clock-compact { display: inline; }
+  .live-clock { font-size: 11px; white-space: nowrap; }
   .mobile-brand { display: flex; width: 84px; height: 56px; align-items: center; overflow: hidden; }
   .mobile-brand img { display: block; width: 84px; height: 56px; object-fit: contain; }
   .mobile-theme { display: grid; width: 42px; height: 42px; border-radius: 12px; }

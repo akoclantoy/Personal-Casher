@@ -2,7 +2,10 @@
 
 import { useEffect, useRef } from "react";
 
-export const AUTO_REFRESH_INTERVAL_SECONDS = 30;
+export const AUTO_REFRESH_INTERVAL_SECONDS = 1;
+export const AUTO_REFRESH_INTERVAL_TEXT = AUTO_REFRESH_INTERVAL_SECONDS === 1
+  ? "every second"
+  : `every ${AUTO_REFRESH_INTERVAL_SECONDS} seconds`;
 const refreshIntervalMs = AUTO_REFRESH_INTERVAL_SECONDS * 1000;
 
 export default function useAutoRefresh(refresh) {

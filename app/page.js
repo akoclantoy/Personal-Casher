@@ -6,7 +6,7 @@ import { ArrowDownLeft, ArrowUpRight, Plus } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import CountUp from "@/components/CountUp";
 import TransactionModal from "@/components/TransactionModal";
-import useAutoRefresh, { AUTO_REFRESH_INTERVAL_SECONDS } from "@/hooks/useAutoRefresh";
+import useAutoRefresh, { AUTO_REFRESH_INTERVAL_TEXT } from "@/hooks/useAutoRefresh";
 
 function peso(cents, currency = "PHP") {
   return new Intl.NumberFormat("en-PH", { style: "currency", currency, maximumFractionDigits: 2 }).format(Number(cents || 0) / 100);
@@ -91,7 +91,7 @@ export default function Dashboard() {
       ) : (
         <>
           <section className="dashboard-heading">
-            <div><p className="eyebrow">Personal overview</p><h1>Your money, in focus.</h1><p className={refreshIssue ? "refresh-note stale" : "refresh-note"} role="status"><span aria-hidden="true" /> {refreshIssue ? "Couldn't refresh · showing latest loaded data" : `Auto-updates every ${AUTO_REFRESH_INTERVAL_SECONDS} seconds`}</p></div>
+            <div><p className="eyebrow">Personal overview</p><h1>Your money, in focus.</h1><p className={refreshIssue ? "refresh-note stale" : "refresh-note"} role="status"><span aria-hidden="true" /> {refreshIssue ? "Couldn't refresh · showing latest loaded data" : `Auto-updates ${AUTO_REFRESH_INTERVAL_TEXT}`}</p></div>
             <div className="quick-actions">
               <button className="action-button in" type="button" onClick={() => openModal("IN")} aria-label="Add money" title="Add money"><Plus size={18} /> Add money</button>
               <button className="action-button out" type="button" onClick={() => openModal("OUT")} aria-label="Withdraw money" title="Withdraw money"><ArrowUpRight size={18} /> Withdraw</button>

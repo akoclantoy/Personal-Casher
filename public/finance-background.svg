@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" fill="none">
+  <defs>
+    <radialGradient id="sage-glow" cx="0" cy="0" r="1" gradientTransform="matrix(-620 530 -500 -585 1395 132)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#b8d2bd" stop-opacity=".54"/>
+      <stop offset="1" stop-color="#dce8dc" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="amber-glow" cx="0" cy="0" r="1" gradientTransform="matrix(520 -420 405 500 215 904)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ead8b1" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#f0e5cf" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="soft-ribbon" x1="144" x2="1468" y1="903" y2="104" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8cae94" stop-opacity=".12"/>
+      <stop offset=".52" stop-color="#c5a666" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#83a98c" stop-opacity=".14"/>
+    </linearGradient>
+    <pattern id="grid" width="72" height="72" patternUnits="userSpaceOnUse">
+      <path d="M72 .5H.5V72" stroke="#718a73" stroke-opacity=".12"/>
+      <circle cx="1" cy="1" r="1" fill="#718a73" fill-opacity=".16"/>
+    </pattern>
+    <filter id="blur" width="1.5" height="1.5" x="-.25" y="-.25" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="42"/>
+    </filter>
+  </defs>
+  <path fill="url(#sage-glow)" d="M0 0h1600v1000H0z"/>
+  <path fill="url(#amber-glow)" d="M0 0h1600v1000H0z"/>
+  <path fill="url(#grid)" d="M0 0h1600v1000H0z"/>
+  <g filter="url(#blur)" opacity=".34">
+    <ellipse cx="1218" cy="235" fill="#8fb49a" rx="283" ry="124" transform="rotate(-24 1218 235)"/>
+    <ellipse cx="339" cy="824" fill="#d3b77b" rx="237" ry="98" transform="rotate(-25 339 824)"/>
+  </g>
+  <path stroke="url(#soft-ribbon)" stroke-width="2" d="M-104 795C191 560 387 1003 746 785s580-427 958-159"/>
+  <path stroke="#78947a" stroke-opacity=".12" stroke-width="1.5" d="M-62 852C220 623 407 1030 769 819s582-407 951-151"/>
+  <path stroke="#b09a68" stroke-opacity=".12" stroke-width="1.5" d="M-72 730C207 513 406 940 755 719s600-428 969-169"/>
+  <circle cx="1372" cy="704" r="116" stroke="#78947a" stroke-opacity=".1"/>
+  <circle cx="1372" cy="704" r="82" stroke="#b09a68" stroke-opacity=".1"/>
+  <circle cx="1372" cy="704" r="7" fill="#78947a" fill-opacity=".12"/>
+</svg>

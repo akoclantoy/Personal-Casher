@@ -28,7 +28,7 @@ export default function AppShell({ children }) {
   useEffect(() => {
     const update = () => setTime(new Date());
     update();
-    const timer = window.setInterval(update, 60000);
+    const timer = window.setInterval(update, 1000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -78,9 +78,14 @@ export default function AppShell({ children }) {
           </Link>
           <div>
             <p className="eyebrow">Personal wallet</p>
-            <p className="live-clock" aria-live="polite">
-              {time ? new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(time) : "Loading time..."}
-            </p>
+            <time className="live-clock" dateTime={time?.toISOString()} aria-label="Local date and time">
+              <span className="clock-full">
+                {time ? new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(time) : "Loading time..."}
+              </span>
+              <span className="clock-compact">
+                {time ? new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(time) : "Loading..."}
+              </span>
+            </time>
           </div>
           <button className="icon-button mobile-theme" type="button" onClick={toggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} title="Toggle color theme">
             {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
