@@ -10,17 +10,78 @@ import {
   resolveCategoryName,
   serializeCashierTransaction,
 } from "@/lib/cashier-store";
+import { convertPhpCents } from "@/lib/currency";
 import { prisma } from "@/lib/prisma";
 import { createTransactionSchema, transactionQuerySchema } from "@/lib/validators";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function getSearchableAmount(cents, currency, locale) {
+  const amount = convertPhpCents(cents, currency) / 100;
+  const fractionDigits = currency === "JPY" ? 0 : 2;
+  return [
+    new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency,
+      minimumFractionDigits: fractionDigits,
+      maximumFractionDigits: fractionDigits,
+    }).format(amount),
+    amount.toFixed(fractionDigits),
+    (Number(cents) / 100).toFixed(2),
+  ];
+}
+
+function matchesSearch(transaction, query) {
+  if (!query.search) return true;
+
+  const timestamp = transaction.createdAt;
+  const timeZone = query.timezone;
+  const dateValues = [
+    timestamp.toISOString(),
+    new Intl.DateTimeFormat("en-US", {
+      month: "2-digit",
+      day: "2-digit",
+      year: "2-digit",
+      timeZone,
+    }).format(timestamp),
+    new Intl.DateTimeFormat("en-US", {
+      month: "2-digit",
+      day: "2-digit",
+      year: "numeric",
+      timeZone,
+    }).format(timestamp),
+    new Intl.DateTimeFormat(query.locale, {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone,
+    }).format(timestamp),
+    new Intl.DateTimeFormat("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+      timeZone,
+    }).format(timestamp),
+  ];
+  const searchableText = [
+    ...dateValues,
+    transaction.type,
+    transaction.type === "IN" ? "in money in income deposit" : "out money out expense withdrawal",
+    transaction.description,
+    transaction.category,
+    ...getSearchableAmount(transaction.amountCents, query.currency, query.locale),
+    ...getSearchableAmount(transaction.balanceAfterCents, query.currency, query.locale),
+  ].filter(Boolean).join(" ").toLocaleLowerCase();
+  const searchTerms = query.search.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+
+  return searchTerms.every((term) => searchableText.includes(term));
+}
+
 function matchesQuery(transaction, query) {
   if (query.type && transaction.type !== query.type) return false;
   if (query.category && transaction.categoryId !== query.category &&
       transaction.category?.toLocaleLowerCase() !== query.category.toLocaleLowerCase()) return false;
-  if (query.search && !transaction.description.toLocaleLowerCase().includes(query.search.toLocaleLowerCase())) return false;
+  if (!matchesSearch(transaction, query)) return false;
   if (query.from && transaction.createdAt < new Date(query.from)) return false;
   if (query.to && transaction.createdAt > new Date(query.to)) return false;
   return true;

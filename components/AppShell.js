@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Calculator, LayoutDashboard, LogOut, Moon, ReceiptText, Settings, ShieldCheck, Sun } from "lucide-react";
+import { Calculator, LayoutDashboard, Moon, ReceiptText, Settings, ShieldCheck, Sun } from "lucide-react";
 
 const navItems = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -15,11 +15,8 @@ const navItems = [
 
 export default function AppShell({ children }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [theme, setTheme] = useState("light");
   const [time, setTime] = useState(null);
-  const [logoutError, setLogoutError] = useState("");
-  const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
     const saved = localStorage.getItem("pc-theme");
@@ -40,21 +37,6 @@ export default function AppShell({ children }) {
     setTheme(next);
     document.documentElement.dataset.theme = next;
     localStorage.setItem("pc-theme", next);
-  }
-
-  async function signOut() {
-    setLoggingOut(true);
-    setLogoutError("");
-    try {
-      const response = await fetch("/api/auth/logout", { method: "POST", cache: "no-store" });
-      if (!response.ok) throw new Error("Sign out could not be completed.");
-      router.replace("/login");
-      router.refresh();
-    } catch (error) {
-      setLogoutError(error.message || "Sign out could not be completed. Try again.");
-    } finally {
-      setLoggingOut(false);
-    }
   }
 
   if (pathname === "/login") return children;
@@ -105,11 +87,6 @@ export default function AppShell({ children }) {
               {time ? new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(time) : "Loading time..."}
             </time>
           </div>
-          {logoutError && <span className="logout-error" role="alert">{logoutError}</span>}
-          <button className="shell-signout" type="button" onClick={signOut} disabled={loggingOut} aria-label="Sign out" title="Sign out">
-            <LogOut size={17} />
-            <span>{loggingOut ? "Signing out..." : "Sign out"}</span>
-          </button>
           <button className="icon-button mobile-theme" type="button" onClick={toggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} title="Toggle color theme">
             {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
           </button>

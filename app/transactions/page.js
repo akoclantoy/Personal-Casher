@@ -33,6 +33,11 @@ export default function TransactionsPage() {
     }
     const params = new URLSearchParams({ page, limit: 12, sort, order });
     if (search) params.set("search", search);
+    if (search) {
+      params.set("currency", currency);
+      params.set("timezone", Intl.DateTimeFormat().resolvedOptions().timeZone);
+      params.set("locale", Intl.DateTimeFormat().resolvedOptions().locale);
+    }
     if (type) params.set("type", type);
     if (category) params.set("category", category);
     if (from) params.set("from", new Date(`${from}T00:00:00`).toISOString());
@@ -50,7 +55,7 @@ export default function TransactionsPage() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [page, search, type, category, from, to, sort, order]);
+  }, [page, search, type, category, from, to, sort, order, currency]);
 
   useEffect(() => { load(); }, [load]);
   useAutoRefresh(load);
@@ -85,7 +90,7 @@ export default function TransactionsPage() {
       </section>
 
       <section className="filter-bar" aria-label="Transaction filters">
-        <label className="search-field"><Search size={16} /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search descriptions" /></label>
+        <label className="search-field"><Search size={16} /><input aria-label="Search transaction details" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search all transaction details" /></label>
         <select aria-label="Filter by type" value={type} onChange={(event) => { setType(event.target.value); setPage(1); }}><option value="">All types</option><option value="IN">Money in</option><option value="OUT">Money out</option></select>
         <select aria-label="Filter by category" value={category} onChange={(event) => { setCategory(event.target.value); setPage(1); }}><option value="">All categories</option>{data.categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
         <label className="date-filter"><span>From</span><input aria-label="From date" type="date" value={from} onChange={(event) => { setFrom(event.target.value); setPage(1); }} /></label>
