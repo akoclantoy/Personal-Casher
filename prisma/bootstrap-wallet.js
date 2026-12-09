@@ -41,20 +41,32 @@ async function main() {
       if (existingWallet) return "exists";
 
       const userReferences = await tx.$queryRaw`
-        SELECT ccu.table_schema AS schema_name, ccu.table_name, ccu.column_name AS id_column
-        FROM information_schema.table_constraints tc
-        JOIN information_schema.key_column_usage kcu
-          ON kcu.constraint_catalog = tc.constraint_catalog
-          AND kcu.constraint_schema = tc.constraint_schema
-          AND kcu.constraint_name = tc.constraint_name
-        JOIN information_schema.constraint_column_usage ccu
-          ON ccu.constraint_catalog = tc.constraint_catalog
-          AND ccu.constraint_schema = tc.constraint_schema
-          AND ccu.constraint_name = tc.constraint_name
-        WHERE tc.constraint_schema = 'public'
-          AND tc.table_name = 'cashier_wallets'
-          AND tc.constraint_type = 'FOREIGN KEY'
-          AND kcu.column_name = 'user_id'
+        SELECT reference_schema.nspname AS schema_name,
+          reference_table.relname AS table_name,
+          reference_column.attname AS id_column
+        FROM pg_constraint foreign_key
+        JOIN pg_class source_table
+          ON source_table.oid = foreign_key.conrelid
+        JOIN pg_namespace source_schema
+          ON source_schema.oid = source_table.relnamespace
+        JOIN LATERAL unnest(foreign_key.conkey) WITH ORDINALITY AS source_key(attnum, ordinality)
+          ON TRUE
+        JOIN pg_attribute source_column
+          ON source_column.attrelid = source_table.oid
+          AND source_column.attnum = source_key.attnum
+        JOIN LATERAL unnest(foreign_key.confkey) WITH ORDINALITY AS reference_key(attnum, ordinality)
+          ON reference_key.ordinality = source_key.ordinality
+        JOIN pg_class reference_table
+          ON reference_table.oid = foreign_key.confrelid
+        JOIN pg_namespace reference_schema
+          ON reference_schema.oid = reference_table.relnamespace
+        JOIN pg_attribute reference_column
+          ON reference_column.attrelid = reference_table.oid
+          AND reference_column.attnum = reference_key.attnum
+        WHERE foreign_key.contype = 'f'
+          AND source_schema.nspname = 'public'
+          AND source_table.relname = 'cashier_wallets'
+          AND source_column.attname = 'user_id'
       `;
 
       if (userReferences.length > 1) {
@@ -89,10 +101,21 @@ async function main() {
       }
 
       const walletId = configuredWalletId || randomUUID();
-      await tx.$executeRaw`
-        INSERT INTO public.cashier_wallets (id, user_id, name, currency, opening_balance)
-        VALUES (${walletId}::uuid, ${userId}::uuid, 'Primary Wallet', 'PHP', 0)
-      `;
+      try {
+        await tx.$executeRaw`
+          INSERT INTO public.cashier_wallets (id, user_id, name, currency, opening_balance)
+          VALUES (${walletId}::uuid, ${userId}::uuid, 'Primary Wallet', 'PHP', 0)
+        `;
+      } catch (error) {
+        if (error?.code === "P2010" &&
+            error?.meta?.code === "23503" &&
+            String(error.meta.message).includes("cashier_wallets_user_id_fkey")) {
+          throw new Error(
+            "The default wallet needs an existing user UUID. Set PERSONAL_CASHER_USER_ID to the referenced user's ID in Vercel and redeploy.",
+          );
+        }
+        throw error;
+      }
       return "created";
     });
 
