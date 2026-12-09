@@ -84,9 +84,13 @@ async function main() {
             `SELECT ${column}::text AS id FROM ${table} ORDER BY ${column} LIMIT 2`,
           );
           if (users.length === 1 && users[0].id) userId = users[0].id;
-          else {
+          else if (users.length === 0) {
             throw new Error(
-              `cashier_wallets.user_id references ${schema_name}.${table_name}.${id_column}. Create or select the intended user, set PERSONAL_CASHER_USER_ID to that user's UUID in Vercel, and redeploy.`,
+              `No user exists in ${schema_name}.${table_name}. Create an Auth user, set PERSONAL_CASHER_USER_ID to its UUID in Vercel, and redeploy.`,
+            );
+          } else {
+            throw new Error(
+              `Multiple users exist in ${schema_name}.${table_name}. Set PERSONAL_CASHER_USER_ID to the intended user's ${id_column} UUID in Vercel, then redeploy.`,
             );
           }
         } else {
