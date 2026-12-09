@@ -25,7 +25,16 @@ async function main() {
   const prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
   try {
     const result = await prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`LOCK TABLE public.cashier_wallets IN EXCLUSIVE MODE`;
+      const [lock] = await tx.$queryRaw`
+        SELECT pg_try_advisory_xact_lock(
+          hashtext('personal-casher'),
+          hashtext('bootstrap-wallet')
+        ) AS acquired
+      `;
+      if (!lock?.acquired) {
+        throw new Error("Another wallet initialization is in progress. Retry the deployment.");
+      }
+
       const [existingWallet] = await tx.$queryRaw`
         SELECT id FROM public.cashier_wallets LIMIT 1
       `;
@@ -52,22 +61,30 @@ async function main() {
         throw new Error("cashier_wallets.user_id has multiple foreign keys; initialize a wallet manually.");
       }
 
-      if (userReferences.length && !configuredUserId) {
-        const { schema_name, table_name } = userReferences[0];
-        throw new Error(
-          `cashier_wallets.user_id references ${schema_name}.${table_name}; set PERSONAL_CASHER_USER_ID to an existing user UUID before initializing the wallet.`,
-        );
-      }
-
-      const userId = configuredUserId || randomUUID();
+      let userId = configuredUserId || randomUUID();
       if (userReferences.length) {
         const { schema_name, table_name, id_column } = userReferences[0];
-        const userRows = await tx.$queryRawUnsafe(
-          `SELECT EXISTS (SELECT 1 FROM ${quoteIdentifier(schema_name)}.${quoteIdentifier(table_name)} WHERE ${quoteIdentifier(id_column)} = $1::uuid) AS exists`,
-          userId,
-        );
-        if (!userRows[0]?.exists) {
-          throw new Error("PERSONAL_CASHER_USER_ID does not match an existing user record.");
+        const table = `${quoteIdentifier(schema_name)}.${quoteIdentifier(table_name)}`;
+        const column = quoteIdentifier(id_column);
+
+        if (!configuredUserId) {
+          const users = await tx.$queryRawUnsafe(
+            `SELECT ${column}::text AS id FROM ${table} ORDER BY ${column} LIMIT 2`,
+          );
+          if (users.length === 1 && users[0].id) userId = users[0].id;
+          else {
+            throw new Error(
+              `cashier_wallets.user_id references ${schema_name}.${table_name}; set PERSONAL_CASHER_USER_ID to an existing user UUID before initializing the wallet.`,
+            );
+          }
+        } else {
+          const userRows = await tx.$queryRawUnsafe(
+            `SELECT EXISTS (SELECT 1 FROM ${table} WHERE ${column} = $1::uuid) AS exists`,
+            userId,
+          );
+          if (!userRows[0]?.exists) {
+            throw new Error("PERSONAL_CASHER_USER_ID does not match an existing user record.");
+          }
         }
       }
 
