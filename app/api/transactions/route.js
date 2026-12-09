@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuthenticatedRequest } from "@/lib/auth";
+import { requireAuthenticatedRequest } from "@/lib/session";
 import { ApiError, handleApiError } from "@/lib/api";
 import {
   getActiveWallet,

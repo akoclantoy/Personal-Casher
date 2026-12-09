@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { handleApiError } from "@/lib/api";
-import { requireAuthenticatedRequest } from "@/lib/auth";
+import { requireAuthenticatedRequest } from "@/lib/session";
 import { getActiveWallet, getCategoryOptions, getWalletLedger } from "@/lib/cashier-store";
 import { prisma } from "@/lib/prisma";
 

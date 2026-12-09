@@ -1,26 +1,17 @@
 import { NextResponse } from "next/server";
 import {
-  createSessionToken,
-  credentialsMatch,
-  getAuthCredentials,
-  SESSION_COOKIE_NAME,
-  sessionCookieOptions,
+  ensureBootstrapAccount,
+  normalizeUsername,
+  passwordMatches,
+  validatePassword,
 } from "@/lib/auth";
+import { createSessionToken, SESSION_COOKIE_NAME, sessionCookieOptions } from "@/lib/session";
+import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request) {
-  let credentials;
-  try {
-    credentials = getAuthCredentials();
-  } catch (error) {
-    return NextResponse.json(
-      { error: error.message },
-      { status: 503, headers: { "Cache-Control": "no-store" } },
-    );
-  }
-
   let input;
   try {
     const body = await request.text();
@@ -32,16 +23,44 @@ export async function POST(request) {
     return NextResponse.json({ error: "Enter a username and password." }, { status: 400 });
   }
 
-  if (
-    typeof input?.username !== "string" ||
-    typeof input?.password !== "string" ||
-    input.username.length > 128 ||
-    input.password.length > 256
-  ) {
-    return NextResponse.json({ error: "Enter a username and password." }, { status: 400 });
+  let credentials;
+  try {
+    credentials = normalizeUsername(input?.username);
+    validatePassword(input?.password);
+  } catch (error) {
+    return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
-  if (!credentialsMatch(input.username, input.password, credentials)) {
+  let account;
+  try {
+    account = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT pg_advisory_xact_lock(
+          hashtext('personal-casher'),
+          hashtext('auth-account-bootstrap')
+        ) IS NULL AS locked
+      `;
+      await ensureBootstrapAccount(tx);
+      const [row] = await tx.$queryRaw`
+        SELECT id::text AS id, password_salt AS salt, password_hash AS hash
+        FROM public.personal_casher_accounts
+        WHERE username_normalized = ${credentials.normalizedUsername}
+        LIMIT 1
+      `;
+      return row;
+    });
+  } catch (error) {
+    console.error("Could not load Personal Casher sign-in account.", error);
+    const message = error.message.startsWith("Set ") ||
+      error.message.startsWith("Choose ") ||
+      error.message.startsWith("Use a password") ||
+      error.message.startsWith("The configured account")
+      ? error.message
+      : "Sign-in is unavailable. Check the database connection and apply the latest database migrations.";
+    return NextResponse.json({ error: message }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
+
+  if (!account || !(await passwordMatches(input.password, account.salt, account.hash))) {
     return NextResponse.json(
       { error: "That username or password isn't right. Please try again." },
       { status: 401, headers: { "Cache-Control": "no-store" } },
@@ -54,7 +73,7 @@ export async function POST(request) {
   );
   response.cookies.set(
     SESSION_COOKIE_NAME,
-    createSessionToken(credentials.username, credentials.secret),
+    createSessionToken(account.id),
     sessionCookieOptions(),
   );
   return response;

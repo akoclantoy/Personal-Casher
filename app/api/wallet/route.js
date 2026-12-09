@@ -1,6 +1,6 @@
 import { addDays, getDay } from "date-fns";
 import { NextResponse } from "next/server";
-import { requireAuthenticatedRequest } from "@/lib/auth";
+import { requireAuthenticatedRequest } from "@/lib/session";
 import { handleApiError } from "@/lib/api";
 import { getActiveWallet, getCategoryOptions, getWalletLedger } from "@/lib/cashier-store";
 import { prisma } from "@/lib/prisma";

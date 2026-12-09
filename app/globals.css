@@ -504,6 +504,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .login-submit:disabled { cursor: wait; opacity: .72; }
 .login-spinner { animation: login-spin 900ms linear infinite; }
 .login-no-register { margin: -6px 0 0; color: #89857b; font-size: 11px; text-align: center; }
+.login-mode-toggle { padding: 0; border: 0; background: transparent; color: #8b6a2c; font: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.login-mode-toggle:hover { color: #634817; }
 .login-panel-footer { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 34px; padding-top: 22px; border-top: 1px solid #ebe7de; color: #89857b; font-size: 10px; }
 .login-lock { color: #8b6a2c; }
 .login-footer { position: absolute; right: 6vw; bottom: 22px; left: 6vw; display: flex; justify-content: space-between; color: #77746b; font-size: 9px; letter-spacing: .9px; }

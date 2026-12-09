@@ -23,7 +23,7 @@ Transaction creation checks and changes the balance inside one Prisma interactiv
 3. Create `.env` from `.env.example`:
    - `DATABASE_URL`: Supavisor pooled connection, port `6543`, include `?pgbouncer=true&connection_limit=1`.
    - `DIRECT_URL`: direct connection, port `5432`.
-   - Set `PERSONAL_CASHER_USERNAME` and `PERSONAL_CASHER_PASSWORD` for the one permitted account. Set `PERSONAL_CASHER_SESSION_SECRET` to at least 32 random characters; generate one with `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"`.
+   - To initialize the existing `Lantoy` account, set `PERSONAL_CASHER_USERNAME` and `PERSONAL_CASHER_PASSWORD` to its credentials. The account is created in the database on the first sign-in or signup request. `PERSONAL_CASHER_SESSION_SECRET` is optional; when omitted, the app derives a signing key from the server-only database URL.
 4. Install dependencies:
 
 ```bash
@@ -41,7 +41,7 @@ npm run dev
 
 Open `http://localhost:3000`.
 
-The app has a sign-in screen and no public registration flow. Keep the account password and session secret in server-only environment variables; never expose them with a `NEXT_PUBLIC_` prefix.
+Anyone can register a username and password. Every account opens the same shared wallet and can view, add, edit, or delete its transactions; accounts are not isolated. Passwords are stored as salted scrypt hashes. Keep the initial account credentials, database URLs, and any optional session secret in server-only environment variables; never expose them with a `NEXT_PUBLIC_` prefix.
 
 ## Supabase pooler details
 
@@ -49,7 +49,7 @@ Prisma runtime queries use `DATABASE_URL`. Prisma migrations use `DIRECT_URL`. K
 
 ## API
 
-- `POST /api/auth/login` starts a seven-day signed, HTTP-only session for the configured single account; `POST /api/auth/logout` clears it.
+- `POST /api/auth/signup` creates a username and password and starts a 30-day signed, HTTP-only session; `POST /api/auth/login` signs in an existing account; `POST /api/auth/logout` clears the session.
 - `GET /api/wallet?timezone=Asia/Manila`
 - `GET /api/transactions`
 - `POST /api/transactions`
@@ -64,16 +64,16 @@ All wallet and transaction API routes require a valid session and return JSON er
 1. Push the repository to GitHub.
 2. Import it into Vercel as a Next.js project.
 3. Add `DATABASE_URL` and `DIRECT_URL` under Project Settings > Environment Variables.
-4. Add `PERSONAL_CASHER_USERNAME`, `PERSONAL_CASHER_PASSWORD`, and `PERSONAL_CASHER_SESSION_SECRET` as server-only variables for each deployment environment. Use the single account's configured username/password and a unique random session secret of at least 32 characters. Do not prefix these with `NEXT_PUBLIC_`.
-5. Leave the Vercel build command at its default. The `vercel-build` script uses `DIRECT_URL` to apply pending Prisma migrations. It safely baselines compatible existing Wallet/Transaction or `cashier_wallets`/`cashier_transactions` tables without renaming them or changing their data. When `public` has unrelated tables but no finance tables, it creates the app tables additively. Incompatible finance tables stop deployment without changing database objects or data.
+4. To initialize the existing `Lantoy` account, add `PERSONAL_CASHER_USERNAME` and `PERSONAL_CASHER_PASSWORD` as server-only variables for each deployment environment. Set them to the intended credentials before the first sign-in/signup so the account is reserved and created automatically. `PERSONAL_CASHER_SESSION_SECRET` is optional; when omitted, a signing key is derived from `DATABASE_URL`. Do not prefix any credentials or database URLs with `NEXT_PUBLIC_`.
+5. Leave the Vercel build command at its default. The `vercel-build` script uses `DIRECT_URL` to apply pending Prisma migrations, including creation of the account table. It safely baselines compatible existing Wallet/Transaction or `cashier_wallets`/`cashier_transactions` tables without renaming them or changing their data. When `public` has unrelated tables but no finance tables, it creates the app tables additively. Incompatible finance tables stop deployment without changing database objects or data.
 6. The Vercel build creates a zero-balance `Primary Wallet` only when `cashier_wallets` is empty. It leaves existing wallets and transactions unchanged. The included migration removes only `user_id` foreign keys from the app's cashier tables to `auth.users`; this app uses its own single-account sign-in and does not require Supabase Auth users. No `PERSONAL_CASHER_USER_ID` is required. You may set it to any UUID to keep a stable internal owner ID when creating a new wallet.
 7. If `cashier_wallets` contains more than one wallet, add `PERSONAL_CASHER_WALLET_ID` in Vercel with the UUID of the wallet this app should use. If there is exactly one wallet, the app selects it automatically, even if an old configured ID no longer exists. To find wallet IDs, run `SELECT id, name FROM public.cashier_wallets;` in the Supabase SQL Editor. For multiple wallets, update the Vercel variable to an ID from that query and redeploy; the app will not guess which wallet to use.
 8. Deploy and open the generated URL.
-9. Confirm the sign-in form opens, then verify the Dashboard can read the wallet and create a test transaction.
+9. Sign in with the initialized account or create a new account. All accounts share the same wallet and transaction history.
 
 If migrations fail on Vercel, verify `DIRECT_URL` uses port `5432`, is not the pooled URL, and is available from Vercel. Runtime API requests use the pooled `DATABASE_URL`; both variables must be configured for each Vercel deployment environment. Never set the Supabase service-role key or direct credentials in `NEXT_PUBLIC_*` variables.
 
-For a local environment, copy `.env.example` to `.env` and replace its database connection placeholders and sign-in values. Once configured, `npm run db:deploy` applies the migrations and `npm run db:bootstrap` initializes a wallet if needed. Generate a session secret with `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"`.
+For a local environment, copy `.env.example` to `.env` and replace its database connection placeholders and optional initial account credentials. Once configured, `npm run db:deploy` applies the migrations and `npm run db:bootstrap` initializes a wallet if needed.
 
 The Prisma install scripts for the locked `6.19.3` versions are approved in `package.json` so npm can install Prisma engines and generate the client. If Vercel still reports an unknown `cache-dir` npm config, remove that unsupported setting from the Vercel project environment; npm's supported setting is `cache`.
 
