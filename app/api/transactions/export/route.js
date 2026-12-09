@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { handleApiError } from "@/lib/api";
-import { requireAuthenticatedRequest } from "@/lib/session";
+import { getAuthenticatedUserId, requireAuthenticatedRequest } from "@/lib/session";
 import { getActiveWallet, getCategoryOptions, getWalletLedger } from "@/lib/cashier-store";
 import { convertPhpCents, currencyOptions } from "@/lib/currency";
 import { prisma } from "@/lib/prisma";
@@ -21,6 +21,7 @@ function amountFromCents(cents, currency) {
 export async function GET(request) {
   const unauthorized = requireAuthenticatedRequest(request);
   if (unauthorized) return unauthorized;
+  const accountId = getAuthenticatedUserId(request);
 
   try {
     const requestedCurrency = new URL(request.url).searchParams.get("currency") || "PHP";
@@ -28,7 +29,7 @@ export async function GET(request) {
       return NextResponse.json({ error: "Select a supported currency." }, { status: 400 });
     }
     const currency = requestedCurrency;
-    const wallet = await getActiveWallet(prisma);
+    const wallet = await getActiveWallet(prisma, accountId);
     const categories = await getCategoryOptions(prisma, wallet.userId);
     const transactions = await getWalletLedger(prisma, wallet, categories);
     const rows = [

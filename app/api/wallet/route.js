@@ -1,6 +1,6 @@
 import { addDays, getDay } from "date-fns";
 import { NextResponse } from "next/server";
-import { requireAuthenticatedRequest } from "@/lib/session";
+import { getAuthenticatedUserId, requireAuthenticatedRequest } from "@/lib/session";
 import { handleApiError } from "@/lib/api";
 import { getActiveWallet, getCategoryOptions, getWalletLedger } from "@/lib/cashier-store";
 import { prisma } from "@/lib/prisma";
@@ -41,6 +41,7 @@ function dateBoundaries(now, timeZone) {
 export async function GET(request) {
   const unauthorized = requireAuthenticatedRequest(request);
   if (unauthorized) return unauthorized;
+  const accountId = getAuthenticatedUserId(request);
 
   try {
     const timeZone = new URL(request.url).searchParams.get("timezone") || "UTC";
@@ -50,7 +51,7 @@ export async function GET(request) {
       return NextResponse.json({ error: "Invalid timezone." }, { status: 400 });
     }
 
-    const wallet = await getActiveWallet(prisma);
+    const wallet = await getActiveWallet(prisma, accountId);
     const categories = await getCategoryOptions(prisma, wallet.userId);
     const transactions = await getWalletLedger(prisma, wallet, categories);
     const now = new Date();

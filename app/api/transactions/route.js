@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuthenticatedRequest } from "@/lib/session";
+import { getAuthenticatedUserId, requireAuthenticatedRequest } from "@/lib/session";
 import { ApiError, handleApiError } from "@/lib/api";
 import {
   getActiveWallet,
@@ -90,10 +90,11 @@ function matchesQuery(transaction, query) {
 export async function GET(request) {
   const unauthorized = requireAuthenticatedRequest(request);
   if (unauthorized) return unauthorized;
+  const accountId = getAuthenticatedUserId(request);
 
   try {
     const query = transactionQuerySchema.parse(Object.fromEntries(new URL(request.url).searchParams));
-    const wallet = await getActiveWallet(prisma);
+    const wallet = await getActiveWallet(prisma, accountId);
     const categories = await getCategoryOptions(prisma, wallet.userId);
     const ledger = await getWalletLedger(prisma, wallet, categories);
     const filtered = ledger.filter((transaction) => matchesQuery(transaction, query));
@@ -134,10 +135,11 @@ export async function GET(request) {
 export async function POST(request) {
   const unauthorized = requireAuthenticatedRequest(request);
   if (unauthorized) return unauthorized;
+  const accountId = getAuthenticatedUserId(request);
 
   try {
     const input = createTransactionSchema.parse(await request.json());
-    const wallet = await getActiveWallet(prisma);
+    const wallet = await getActiveWallet(prisma, accountId);
     const categories = await getCategoryOptions(prisma, wallet.userId);
     const categoryName = input.category
       ? await resolveCategoryName(prisma, wallet.userId, input.category)

@@ -15,8 +15,10 @@ model Wallet {
   currency        String        @default("PHP")
   openingBalance  Decimal       @default(0) @map("opening_balance") @db.Decimal
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  transactions    Transaction[]
+  transactions    Transaction[] @relation("WalletTransactions")
 
+  @@unique([id, userId], map: "cashier_wallets_id_user_id_key")
+  @@index([userId], map: "cashier_wallets_user_id_idx")
   @@map("cashier_wallets")
 }
 
@@ -24,7 +26,7 @@ model Transaction {
   id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId              String    @map("user_id") @db.Uuid
   walletId            String    @map("wallet_id") @db.Uuid
-  wallet              Wallet    @relation(fields: [walletId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  wallet              Wallet    @relation("WalletTransactions", fields: [walletId, userId], references: [id, userId], onDelete: Cascade, onUpdate: Cascade)
   destinationWalletId String?   @map("destination_wallet_id") @db.Uuid
   categoryId          String?   @map("category_id") @db.Uuid
   transactionType     String    @map("transaction_type")
@@ -34,6 +36,7 @@ model Transaction {
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([walletId, occurredAt(sort: Desc)])
+  @@index([userId, walletId], map: "cashier_transactions_user_id_wallet_id_idx")
   @@index([transactionType, categoryId])
   @@map("cashier_transactions")
 }

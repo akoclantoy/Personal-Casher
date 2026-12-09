@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ApiError, handleApiError } from "@/lib/api";
-import { requireAuthenticatedRequest } from "@/lib/session";
+import { getAuthenticatedUserId, requireAuthenticatedRequest } from "@/lib/session";
 import {
   getActiveWallet,
   getCategoryOptions,
@@ -47,12 +47,13 @@ async function updateTransaction(tx, wallet, id, input, categoryName) {
 export async function PATCH(request, { params }) {
   const unauthorized = requireAuthenticatedRequest(request);
   if (unauthorized) return unauthorized;
+  const accountId = getAuthenticatedUserId(request);
 
   try {
     const { id } = await params;
     transactionIdSchema.parse(id);
     const input = updateTransactionSchema.parse(await request.json());
-    const wallet = await getActiveWallet(prisma);
+    const wallet = await getActiveWallet(prisma, accountId);
     const categories = await getCategoryOptions(prisma, wallet.userId);
     const categoryName = input.category !== undefined
       ? input.category ? await resolveCategoryName(prisma, wallet.userId, input.category) : null
@@ -80,11 +81,12 @@ export async function PATCH(request, { params }) {
 export async function DELETE(request, { params }) {
   const unauthorized = requireAuthenticatedRequest(request);
   if (unauthorized) return unauthorized;
+  const accountId = getAuthenticatedUserId(request);
 
   try {
     const { id } = await params;
     transactionIdSchema.parse(id);
-    const wallet = await getActiveWallet(prisma);
+    const wallet = await getActiveWallet(prisma, accountId);
 
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`

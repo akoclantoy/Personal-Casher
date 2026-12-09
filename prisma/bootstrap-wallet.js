@@ -10,12 +10,8 @@ async function main() {
   }
 
   const configuredWalletId = process.env.PERSONAL_CASHER_WALLET_ID?.trim();
-  const configuredUserId = process.env.PERSONAL_CASHER_USER_ID?.trim();
   if (configuredWalletId && !uuidPattern.test(configuredWalletId)) {
     throw new Error("PERSONAL_CASHER_WALLET_ID must be a UUID.");
-  }
-  if (configuredUserId && !uuidPattern.test(configuredUserId)) {
-    throw new Error("PERSONAL_CASHER_USER_ID must be a UUID.");
   }
 
   const prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
@@ -36,7 +32,7 @@ async function main() {
       `;
       if (existingWallet) return "exists";
 
-      const userId = configuredUserId || randomUUID();
+      const userId = randomUUID();
       const walletId = configuredWalletId || randomUUID();
       try {
         await tx.$executeRaw`
@@ -55,7 +51,7 @@ async function main() {
     });
 
     console.log(result === "created"
-      ? "Created the default Primary Wallet in public.cashier_wallets."
+      ? "Created an unassigned Primary Wallet; the first account to sign in or register will own it."
       : "A cashier wallet already exists; no wallet data was changed.");
   } finally {
     await prisma.$disconnect();

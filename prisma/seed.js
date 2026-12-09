@@ -34,35 +34,39 @@ function storedType(values, type) {
 
 async function main() {
   const configuredId = process.env.PERSONAL_CASHER_WALLET_ID?.trim();
+  const configuredUsername = process.env.PERSONAL_CASHER_USERNAME?.trim().toLowerCase();
   if (configuredId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(configuredId)) {
     throw new Error("PERSONAL_CASHER_WALLET_ID must be a UUID.");
   }
 
-  let wallets = configuredId
-    ? await prisma.$queryRaw`
-      SELECT id::text AS id, user_id::text AS "userId"
-      FROM public.cashier_wallets WHERE id = ${configuredId}::uuid LIMIT 1
-    `
-    : await prisma.$queryRaw`
-      SELECT id::text AS id, user_id::text AS "userId"
-      FROM public.cashier_wallets ORDER BY created_at ASC, id ASC LIMIT 2
-    `;
-
-  if (configuredId && !wallets.length) {
+  let wallets;
+  if (configuredId) {
     wallets = await prisma.$queryRaw`
       SELECT id::text AS id, user_id::text AS "userId"
-      FROM public.cashier_wallets ORDER BY created_at ASC, id ASC LIMIT 2
+      FROM public.cashier_wallets WHERE id = ${configuredId}::uuid LIMIT 1
     `;
-    if (wallets.length === 1) {
-      console.warn("PERSONAL_CASHER_WALLET_ID did not match; using the only available cashier wallet.");
-    } else if (wallets.length > 1) {
-      throw new Error("PERSONAL_CASHER_WALLET_ID does not match an existing wallet. Set it to an existing cashier_wallets.id UUID.");
-    }
+  } else if (configuredUsername) {
+    wallets = await prisma.$queryRaw`
+      SELECT id::text AS id, user_id::text AS "userId"
+      FROM public.cashier_wallets AS wallet
+      JOIN public.personal_casher_accounts AS account ON account.id = wallet.user_id
+      WHERE account.username_normalized = ${configuredUsername}
+      ORDER BY wallet.created_at ASC, wallet.id ASC
+      LIMIT 2
+    `;
+  } else {
+    wallets = await prisma.$queryRaw`
+      SELECT wallet.id::text AS id, wallet.user_id::text AS "userId"
+      FROM public.cashier_wallets AS wallet
+      JOIN public.personal_casher_accounts AS account ON account.id = wallet.user_id
+      ORDER BY account.is_bootstrap DESC, account.created_at ASC, wallet.created_at ASC, wallet.id ASC
+      LIMIT 2
+    `;
   }
 
   if (!wallets.length) throw new Error("No wallet exists in public.cashier_wallets.");
   if (!configuredId && wallets.length > 1) {
-    throw new Error("Multiple wallets exist. Set PERSONAL_CASHER_WALLET_ID to seed one explicitly.");
+    throw new Error("Multiple account wallets exist. Set PERSONAL_CASHER_USERNAME to select an account or PERSONAL_CASHER_WALLET_ID to select a wallet.");
   }
 
   const wallet = wallets[0];

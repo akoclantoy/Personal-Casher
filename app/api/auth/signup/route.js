@@ -6,6 +6,7 @@ import {
   validatePassword,
 } from "@/lib/auth";
 import { createSessionToken, SESSION_COOKIE_NAME, sessionCookieOptions } from "@/lib/session";
+import { ensureAccountWallet } from "@/lib/cashier-store";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -41,7 +42,8 @@ export async function POST(request) {
           hashtext('auth-account-bootstrap')
         ) IS NULL AS locked
       `;
-      await ensureBootstrapAccount(tx);
+      const bootstrapAccountId = await ensureBootstrapAccount(tx);
+      if (bootstrapAccountId) await ensureAccountWallet(tx, bootstrapAccountId);
       const [row] = await tx.$queryRaw`
         INSERT INTO public.personal_casher_accounts
           (username, username_normalized, password_salt, password_hash, is_bootstrap)
@@ -55,6 +57,7 @@ export async function POST(request) {
         ON CONFLICT (username_normalized) DO NOTHING
         RETURNING id::text AS id
       `;
+      if (row) await ensureAccountWallet(tx, row.id);
       return row;
     });
   } catch (error) {

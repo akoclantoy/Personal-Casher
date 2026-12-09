@@ -6,6 +6,7 @@ import {
   validatePassword,
 } from "@/lib/auth";
 import { createSessionToken, SESSION_COOKIE_NAME, sessionCookieOptions } from "@/lib/session";
+import { ensureAccountWallet } from "@/lib/cashier-store";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -64,6 +65,16 @@ export async function POST(request) {
     return NextResponse.json(
       { error: "That username or password isn't right. Please try again." },
       { status: 401, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  try {
+    await prisma.$transaction((tx) => ensureAccountWallet(tx, account.id));
+  } catch (error) {
+    console.error("Could not initialize the Personal Casher account wallet.", error);
+    return NextResponse.json(
+      { error: "Your wallet could not be initialized. Please try again or contact the administrator." },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
     );
   }
 
