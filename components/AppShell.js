@@ -76,15 +76,13 @@ export default function AppShell({ children }) {
           <Link className="mobile-brand" href="/" aria-label="Personal Casher dashboard">
             <Image src="/Personal_Casher_Logo.svg" alt="" width={1536} height={1024} unoptimized />
           </Link>
+          <time className="mobile-live-clock" dateTime={time?.toISOString()} aria-label="Local time">
+            {time ? new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(time) : "Loading..."}
+          </time>
           <div>
             <p className="eyebrow">Personal wallet</p>
             <time className="live-clock" dateTime={time?.toISOString()} aria-label="Local date and time">
-              <span className="clock-full">
-                {time ? new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(time) : "Loading time..."}
-              </span>
-              <span className="clock-compact">
-                {time ? new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(time) : "Loading..."}
-              </span>
+              {time ? new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(time) : "Loading time..."}
             </time>
           </div>
           <button className="icon-button mobile-theme" type="button" onClick={toggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} title="Toggle color theme">

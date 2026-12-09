@@ -71,7 +71,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .topbar { height: 82px; display: flex; align-items: center; justify-content: space-between; padding: 0 42px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--background) 92%, transparent); backdrop-filter: blur(12px); }
 .eyebrow { margin: 0 0 5px; color: var(--muted); font-size: 11px; line-height: 1; text-transform: uppercase; letter-spacing: 1.2px; font-weight: 800; }
 .live-clock { margin: 0; color: var(--foreground); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.clock-compact { display: none; }
+.mobile-live-clock { display: none; }
 .icon-button { width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--foreground); display: grid; place-items: center; }
 .mobile-theme { display: none; }
 .bottom-nav { display: none; }
@@ -329,11 +329,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .main-content { width: 100%; min-width: 0; margin-left: 0; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
   .topbar { height: 68px; padding-inline: 16px; }
   .topbar { gap: 8px; }
-  .topbar > div { display: block; min-width: 0; flex: 1; text-align: center; }
-  .topbar > div .eyebrow, .clock-full { display: none; }
-  .clock-compact { display: inline; }
-  .live-clock { font-size: 11px; white-space: nowrap; }
-  .mobile-brand { display: flex; width: 84px; height: 56px; align-items: center; overflow: hidden; }
+  .topbar > div { display: none; }
+  .mobile-live-clock { display: block; min-width: 0; flex: 1; color: var(--foreground); font-size: 12px; font-weight: 750; font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
+  .mobile-brand { display: flex; width: 84px; height: 56px; flex: 0 0 84px; align-items: center; overflow: hidden; }
   .mobile-brand img { display: block; width: 84px; height: 56px; object-fit: contain; }
   .mobile-theme { display: grid; width: 42px; height: 42px; border-radius: 12px; }
   .page { width: 100%; margin-inline: auto; padding: 24px clamp(16px, 4vw, 24px) 32px; }
