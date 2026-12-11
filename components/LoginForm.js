@@ -42,8 +42,8 @@ export default function LoginForm() {
     <form className="login-form" onSubmit={handleSubmit}>
       <div className="login-form-heading">
         <span className="login-secure"><span /> {mode === "signup" ? "CREATE AN ACCOUNT" : "SECURE SIGN IN"}</span>
-        <h2>{mode === "signup" ? "Join the shared wallet" : "Welcome back"}</h2>
-        <p>Every account can view and update the same wallet and transaction history.</p>
+        <h2>{mode === "signup" ? "Create your personal wallet" : "Welcome back"}</h2>
+        <p>Your account has its own wallet and private transaction history.</p>
       </div>
 
       <label className="login-field" htmlFor="login-username">

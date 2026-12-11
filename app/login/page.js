@@ -4,7 +4,7 @@ import LoginForm from "@/components/LoginForm";
 
 export const metadata = {
   title: "Sign in | Personal Casher",
-  description: "Sign in to the shared Personal Casher workspace.",
+  description: "Sign in to your Personal Casher wallet and private transaction history.",
 };
 
 export default function LoginPage() {
@@ -19,14 +19,14 @@ export default function LoginPage() {
           </div>
 
           <div className="login-story-copy">
-            <span className="login-kicker"><span /> YOUR SHARED FINANCE SPACE</span>
-            <h1>One place<br />for everyone&apos;s <em>money.</em></h1>
-            <p>Create your own sign-in to view and update the same shared wallet.</p>
+            <span className="login-kicker"><span /> YOUR PERSONAL FINANCE SPACE</span>
+            <h1>Your money,<br />your <em>wallet.</em></h1>
+            <p>Create an account to manage your own wallet and transaction history.</p>
           </div>
 
           <div className="login-preview" aria-hidden="true">
             <div className="preview-topline">
-              <span><i /> SHARED WALLET</span>
+              <span><i /> YOUR WALLET</span>
               <span className="preview-dots"><i /><i /><i /></span>
             </div>
             <small>Available balance</small>
@@ -37,7 +37,7 @@ export default function LoginPage() {
             <div className="preview-bottomline"><span>INCOME</span><span>SPENDING</span></div>
           </div>
 
-          <p className="login-privacy"><Sparkles size={15} aria-hidden="true" /> Everyone with an account shares the same wallet and transaction history.</p>
+          <p className="login-privacy"><Sparkles size={15} aria-hidden="true" /> Your wallet and transaction history are private to your account.</p>
         </section>
 
         <section className="login-panel">
